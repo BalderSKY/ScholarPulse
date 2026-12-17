@@ -1,0 +1,1031 @@
+{
+  "updated_at": "2026-12-12T08:00:00Z",
+  "available_dates": [
+    "2026-12-12",
+    "2026-12-11",
+    "2026-12-10",
+    "2026-12-09",
+    "2026-12-08"
+  ],
+  "recent_papers": [
+    {
+      "id": "pmid-39601234",
+      "date": "2026-12-12",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "N Engl J Med",
+      "open_access": true,
+      "identifiers": {
+        "pmid": "39601234",
+        "pmcid": "PMC11601234",
+        "doi": "10.1056/NEJMoa2612345"
+      },
+      "mesh_terms": [
+        "Heart Failure",
+        "Obesity",
+        "Glucagon-Like Peptide-1 Receptor"
+      ],
+      "clinical_card": {
+        "study_design": "rct",
+        "evidence_level": "I",
+        "sample_size": "n = 1,248",
+        "primary_endpoint": "Semaglutide reduced cardiovascular death or worsening heart failure events compared with placebo (HR 0.72, 95% CI 0.61-0.85, p < 0.001) and improved KCCQ-CSS b…",
+        "pico": {
+          "population": "BACKGROUND: Obesity is a major driver of heart failure with preserved ejection fraction (HFpEF) and targeted pharmacotherapy is limited.",
+          "intervention": "METHODS: We randomly assigned n = 1,248 patients with symptomatic HFpEF and BMI of 30 or higher to receive once-weekly semaglutide 2.4 mg or matching…",
+          "comparator": "or matching placebo for 52 weeks",
+          "outcome": "Semaglutide reduced cardiovascular death or worsening heart failure events compared with placebo (HR 0.72, 95% CI 0.61-0.85, p < 0.001) and improved KCCQ-CSS b…"
+        },
+        "clinical_takeaway": "Among patients with obesity-related HFpEF, semaglutide lowered the risk of cardiovascular death or worsening heart failure.",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 8.41,
+        "resonance": 9.4,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "Level I · 随机对照试验 (RCT) · OA 全文开放"
+      },
+      "title_en": "Once-Weekly Semaglutide in Obesity-Related Heart Failure With Preserved Ejection Fraction: A Phase 3 Randomized Trial",
+      "title_zh": "每周一次司美格鲁肽治疗肥胖相关射血分数保留型心衰：III 期随机对照试验",
+      "authors": [
+        "Mikhail Kosiborod",
+        "Barry Borlaug",
+        "Sanjiv Shah"
+      ],
+      "published_at": "2026-12-12T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 8.41,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://europepmc.org/articles/PMC11601234?pdf=render",
+        "github_repo": null,
+        "project_page": "https://europepmc.org/article/PMC/PMC11601234",
+        "primary_url": "https://europepmc.org/article/PMC/PMC11601234",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39601234/"
+      },
+      "tags": [
+        "RCT",
+        "N Engl J Med",
+        "Heart Failure",
+        "Obesity",
+        "Glucagon-Like Peptide-1 Receptor"
+      ],
+      "one_liner_zh": "Level I · RCT | N Engl J Med | n = 1,248 | Among patients with obesity-related HFpEF, semaglutide lowered the risk of ",
+      "content_source": "pmc_oa_fulltext",
+      "content_path": "content/pmid-39601234.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "pmid-39602418",
+      "date": "2026-12-11",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "Lancet",
+      "open_access": true,
+      "identifiers": {
+        "pmid": "39602418",
+        "pmcid": "PMC11602418",
+        "doi": "10.1016/S0140-6736(26)02418-7"
+      },
+      "mesh_terms": [
+        "Carcinoma, Non-Small-Cell Lung",
+        "Immune Checkpoint Inhibitors",
+        "Immunotherapy"
+      ],
+      "clinical_card": {
+        "study_design": "meta_analysis",
+        "evidence_level": "I",
+        "sample_size": "n = 4,620",
+        "primary_endpoint": "Perioperative immunotherapy improved event-free survival (HR 0.64, 95% CI 0.56-0.73, p < 0.001) and overall survival (HR 0.73, 95% CI 0.64-0.83) versus chemoth…",
+        "pico": {
+          "population": "METHODS: We pooled 9 phase 3 randomized trials including 4,620 patients with resectable stage IB-IIIB NSCLC using random-effects models.",
+          "intervention": "We pooled 9 phase 3 randomized trials including 4,620 patients with resectable stage IB-IIIB NSCLC using random-effects models.",
+          "comparator": "versus chemotherapy alone",
+          "outcome": "Perioperative immunotherapy improved event-free survival (HR 0.64, 95% CI 0.56-0.73, p < 0.001) and overall survival (HR 0.73, 95% CI 0.64-0.83) versus chemoth…"
+        },
+        "clinical_takeaway": "Perioperative PD-1/PD-L1 blockade is a Level I standard of care across PD-L1 subgroups.",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 8.41,
+        "resonance": 9.4,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "Level I · 系统综述 / Meta 分析 · OA 全文开放"
+      },
+      "title_en": "Perioperative PD-1/PD-L1 Blockade in Resectable Non-Small-Cell Lung Cancer: A Systematic Review and Meta-Analysis",
+      "title_zh": "围手术期 PD-1/PD-L1 阻断治疗可切除非小细胞肺癌：系统综述与 Meta 分析",
+      "authors": [
+        "Patrick Forde",
+        "Tina Cascone",
+        "Jianxing He"
+      ],
+      "published_at": "2026-12-11T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 8.41,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://europepmc.org/articles/PMC11602418?pdf=render",
+        "github_repo": null,
+        "project_page": "https://europepmc.org/article/PMC/PMC11602418",
+        "primary_url": "https://europepmc.org/article/PMC/PMC11602418",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39602418/"
+      },
+      "tags": [
+        "Meta",
+        "Lancet",
+        "Carcinoma, Non-Small-Cell Lung",
+        "Immune Checkpoint Inhibitors",
+        "Immunotherapy"
+      ],
+      "one_liner_zh": "Level I · Meta | Lancet | n = 4,620 | Perioperative PD-1/PD-L1 blockade is a Level I standard of care across PD-L1 sub",
+      "content_source": "pmc_oa_fulltext",
+      "content_path": "content/pmid-39602418.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "pmid-39603910",
+      "date": "2026-12-10",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "JAMA",
+      "open_access": false,
+      "identifiers": {
+        "pmid": "39603910",
+        "pmcid": null,
+        "doi": "10.1001/jama.2026.3910"
+      },
+      "mesh_terms": [
+        "Sepsis",
+        "Antimicrobial Stewardship",
+        "Procalcitonin"
+      ],
+      "clinical_card": {
+        "study_design": "guideline",
+        "evidence_level": "I",
+        "sample_size": "44 studies",
+        "primary_endpoint": "Procalcitonin-guided de-escalation reduced antibiotic duration by 2.4 days (95% CI 1.7-3.1, p < 0.001) without increasing 28-day mortality.",
+        "pico": {
+          "population": "OBJECTIVE: To update recommendations on sepsis screening, antimicrobial timing and de-escalation for hospitalized adults.",
+          "intervention": "OBJECTIVE: To update recommendations on sepsis screening, antimicrobial timing and de-escalation for hospitalized adults.",
+          "comparator": "常规对照 / 标准治疗（详见全文方法）",
+          "outcome": "Procalcitonin-guided de-escalation reduced antibiotic duration by 2.4 days (95% CI 1.7-3.1, p < 0.001) without increasing 28-day mortality."
+        },
+        "clinical_takeaway": "Structured screening with risk-stratified antimicrobial timing is recommended for adult patients with suspected sepsis.",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 8.04,
+        "resonance": 9.4,
+        "popularity": 4.2,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "Level I · 临床实践指南"
+      },
+      "title_en": "2026 Clinical Practice Guideline for Rapid Sepsis Recognition and Antimicrobial Stewardship",
+      "title_zh": "2026 脓毒症快速识别与抗菌药物管理临床实践指南",
+      "authors": [
+        "Laura Evans",
+        "Andrew Rhodes"
+      ],
+      "published_at": "2026-12-10T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 8.04,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": null,
+        "github_repo": null,
+        "project_page": null,
+        "primary_url": "https://doi.org/10.1001/jama.2026.3910",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39603910/"
+      },
+      "tags": [
+        "指南",
+        "JAMA",
+        "Sepsis",
+        "Antimicrobial Stewardship",
+        "Procalcitonin"
+      ],
+      "one_liner_zh": "Level I · 指南 | JAMA | 44 studies | Structured screening with risk-stratified antimicrobial timing is recommended for a",
+      "content_source": "pubmed_abstract",
+      "content_path": "content/pmid-39603910.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "pmid-39604722",
+      "date": "2026-12-09",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "Nat Med",
+      "open_access": true,
+      "identifiers": {
+        "pmid": "39604722",
+        "pmcid": "PMC11604722",
+        "doi": "10.1038/s41591-026-04722-1"
+      },
+      "mesh_terms": [
+        "Artificial Intelligence",
+        "Tomography, X-Ray Computed",
+        "Pulmonary Embolism"
+      ],
+      "clinical_card": {
+        "study_design": "cohort",
+        "evidence_level": "II",
+        "sample_size": "n = 18,450",
+        "primary_endpoint": "The model achieved a macro-averaged AUROC of 0.94 (95% CI 0.92-0.96) and reduced pulmonary embolism report turnaround from 48 to 17 minutes (p < 0.001).",
+        "pico": {
+          "population": "METHODS: In a prospective cohort study we enrolled 18,450 consecutive adult patients undergoing emergency chest CT at 14 hospitals.",
+          "intervention": "METHODS: In a prospective cohort study we enrolled 18,450 consecutive adult patients undergoing emergency chest CT at 14 hospitals.",
+          "comparator": "常规对照 / 标准治疗（详见全文方法）",
+          "outcome": "The model achieved a macro-averaged AUROC of 0.94 (95% CI 0.92-0.96) and reduced pulmonary embolism report turnaround from 48 to 17 minutes (p < 0.001)."
+        },
+        "clinical_takeaway": "Clinical vision-language models can reliably prioritize urgent chest CT interpretation under radiologist oversight.",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 8,
+        "resonance": 8.2,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "Level II · 队列研究 (Cohort) · OA 全文开放"
+      },
+      "title_en": "Prospective Multi-Center Validation of a Vision-Language Foundation Model for Urgent Chest CT Triage",
+      "title_zh": "视觉-语言基础模型用于急诊胸部 CT 分诊的前瞻性多中心验证",
+      "authors": [
+        "Pranav Rajpurkar",
+        "Eric Topol"
+      ],
+      "published_at": "2026-12-09T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 8,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://europepmc.org/articles/PMC11604722?pdf=render",
+        "github_repo": null,
+        "project_page": "https://europepmc.org/article/PMC/PMC11604722",
+        "primary_url": "https://europepmc.org/article/PMC/PMC11604722",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39604722/"
+      },
+      "tags": [
+        "队列",
+        "Nat Med",
+        "Artificial Intelligence",
+        "Tomography, X-Ray Computed",
+        "Pulmonary Embolism"
+      ],
+      "one_liner_zh": "Level II · 队列 | Nat Med | n = 18,450 | Clinical vision-language models can reliably prioritize urgent chest CT interpr",
+      "content_source": "pmc_oa_fulltext",
+      "content_path": "content/pmid-39604722.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "pmid-39605831",
+      "date": "2026-12-08",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "Nat Biotechnol",
+      "open_access": true,
+      "identifiers": {
+        "pmid": "39605831",
+        "pmcid": "PMC11605831",
+        "doi": "10.1038/s41587-026-05831-x"
+      },
+      "mesh_terms": [
+        "Pancreatic Neoplasms",
+        "Single-Cell Analysis",
+        "Cancer-Associated Fibroblasts"
+      ],
+      "clinical_card": {
+        "study_design": "basic_science",
+        "evidence_level": "basic",
+        "sample_size": null,
+        "primary_endpoint": null,
+        "pico": {
+          "population": "METHODS: We integrated spatial transcriptomics and single-cell RNA-seq in murine KPC tumors and organoid co-culture models with CRISPR knockout in vi…",
+          "intervention": "METHODS: We integrated spatial transcriptomics and single-cell RNA-seq in murine KPC tumors and organoid co-culture models with CRISPR knockout in vi…",
+          "comparator": "METHODS: We integrated spatial transcriptomics and single-cell RNA-seq in murine KPC tumors and organoid co-culture models with CRISPR knockout in vi…",
+          "outcome": "CXCL13+ LRRC15+ fibroblasts signaling via TGF-beta located adjacent to exhausted CD8+ T cells; their ablation restored granzyme B expression 3.4-fold."
+        },
+        "clinical_takeaway": "Targeting spatially restricted stromal niches reverses T-cell exhaustion in preclinical pancreatic cancer models.",
+        "card_variant": "basic_science"
+      },
+      "score_breakdown": {
+        "total": 7.8,
+        "resonance": 7.6,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "基础研究 · 基础医学 / 机制多组学 · OA 全文开放"
+      },
+      "title_en": "Spatial Single-Cell Transcriptomics Maps CXCL13+ Fibroblast Niches Driving T-Cell Exhaustion in Murine Pancreatic Organoids",
+      "title_zh": "空间单细胞转录组揭示 CXCL13+ 成纤维细胞微环境驱动胰腺类器官 T 细胞耗竭",
+      "authors": [
+        "Aviv Regev",
+        "David Tuveson"
+      ],
+      "published_at": "2026-12-08T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 7.8,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://europepmc.org/articles/PMC11605831?pdf=render",
+        "github_repo": null,
+        "project_page": "https://europepmc.org/article/PMC/PMC11605831",
+        "primary_url": "https://europepmc.org/article/PMC/PMC11605831",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39605831/"
+      },
+      "tags": [
+        "基础机制",
+        "Nat Biotechnol",
+        "Pancreatic Neoplasms",
+        "Single-Cell Analysis",
+        "Cancer-Associated Fibroblasts"
+      ],
+      "one_liner_zh": "基础研究 · 基础机制 | Nat Biotechnol | Targeting spatially restricted stromal niches reverses T-cell exhaustion in preclinical",
+      "content_source": "pmc_oa_fulltext",
+      "content_path": "content/pmid-39605831.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "medrxiv-10.1101-2026.12.01.26318001",
+      "date": "2026-12-11",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "medrxiv"
+      ],
+      "source_label": "medRxiv 医学预印本",
+      "journal": "medRxiv",
+      "open_access": true,
+      "identifiers": {
+        "pmid": null,
+        "pmcid": null,
+        "doi": "10.1101/2026.12.01.26318001"
+      },
+      "mesh_terms": [
+        "endocrinology"
+      ],
+      "clinical_card": {
+        "study_design": "preprint",
+        "evidence_level": "preprint",
+        "sample_size": "n = 9,310",
+        "primary_endpoint": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation was assoc…",
+        "pico": {
+          "population": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation…",
+          "intervention": "Real-World Effectiveness of Dual GIP/GLP-1 Receptor Agonists on Major Adverse Kidney Events: Target Trial Emulation",
+          "comparator": "versus basal insulin (HR 0",
+          "outcome": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation was assoc…"
+        },
+        "clinical_takeaway": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation was assoc…",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 6.73,
+        "resonance": 6,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 7.4,
+        "llm_score": null,
+        "why_recommended": "Preprint · 预印本 (未同行评议) · OA 全文开放"
+      },
+      "title_en": "Real-World Effectiveness of Dual GIP/GLP-1 Receptor Agonists on Major Adverse Kidney Events: Target Trial Emulation",
+      "title_zh": "GIP/GLP-1 双受体激动剂对主要不良肾脏事件的真实世界疗效：目标试验模拟（预印本）",
+      "authors": [
+        "Ziyad Al-Aly",
+        "Yan Xie",
+        "Benjamin Bowe"
+      ],
+      "published_at": "2026-12-11T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 6.73,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://www.medrxiv.org/content/10.1101/2026.12.01.26318001v1.full.pdf",
+        "github_repo": null,
+        "project_page": null,
+        "primary_url": "https://www.medrxiv.org/content/10.1101/2026.12.01.26318001v1",
+        "discussion_url": null
+      },
+      "tags": [
+        "预印本",
+        "medRxiv",
+        "endocrinology"
+      ],
+      "one_liner_zh": "Preprint · 预印本 | medRxiv | n = 9,310 | Using an active-comparator new-user target trial emulation among 9,310 adults w",
+      "content_source": "pubmed_abstract",
+      "content_path": "content/medrxiv-10.1101-2026.12.01.26318001.md",
+      "enrichment_source": "fallback"
+    }
+  ],
+  "papers": [
+    {
+      "id": "pmid-39601234",
+      "date": "2026-12-12",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "N Engl J Med",
+      "open_access": true,
+      "identifiers": {
+        "pmid": "39601234",
+        "pmcid": "PMC11601234",
+        "doi": "10.1056/NEJMoa2612345"
+      },
+      "mesh_terms": [
+        "Heart Failure",
+        "Obesity",
+        "Glucagon-Like Peptide-1 Receptor"
+      ],
+      "clinical_card": {
+        "study_design": "rct",
+        "evidence_level": "I",
+        "sample_size": "n = 1,248",
+        "primary_endpoint": "Semaglutide reduced cardiovascular death or worsening heart failure events compared with placebo (HR 0.72, 95% CI 0.61-0.85, p < 0.001) and improved KCCQ-CSS b…",
+        "pico": {
+          "population": "BACKGROUND: Obesity is a major driver of heart failure with preserved ejection fraction (HFpEF) and targeted pharmacotherapy is limited.",
+          "intervention": "METHODS: We randomly assigned n = 1,248 patients with symptomatic HFpEF and BMI of 30 or higher to receive once-weekly semaglutide 2.4 mg or matching…",
+          "comparator": "or matching placebo for 52 weeks",
+          "outcome": "Semaglutide reduced cardiovascular death or worsening heart failure events compared with placebo (HR 0.72, 95% CI 0.61-0.85, p < 0.001) and improved KCCQ-CSS b…"
+        },
+        "clinical_takeaway": "Among patients with obesity-related HFpEF, semaglutide lowered the risk of cardiovascular death or worsening heart failure.",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 8.41,
+        "resonance": 9.4,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "Level I · 随机对照试验 (RCT) · OA 全文开放"
+      },
+      "title_en": "Once-Weekly Semaglutide in Obesity-Related Heart Failure With Preserved Ejection Fraction: A Phase 3 Randomized Trial",
+      "title_zh": "每周一次司美格鲁肽治疗肥胖相关射血分数保留型心衰：III 期随机对照试验",
+      "authors": [
+        "Mikhail Kosiborod",
+        "Barry Borlaug",
+        "Sanjiv Shah"
+      ],
+      "published_at": "2026-12-12T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 8.41,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://europepmc.org/articles/PMC11601234?pdf=render",
+        "github_repo": null,
+        "project_page": "https://europepmc.org/article/PMC/PMC11601234",
+        "primary_url": "https://europepmc.org/article/PMC/PMC11601234",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39601234/"
+      },
+      "tags": [
+        "RCT",
+        "N Engl J Med",
+        "Heart Failure",
+        "Obesity",
+        "Glucagon-Like Peptide-1 Receptor"
+      ],
+      "hf_ai_summary": "BACKGROUND: Obesity is a major driver of heart failure with preserved ejection fraction (HFpEF) and targeted pharmacotherapy is limited.\n\nMETHODS: We randomly assigned n = 1,248 patients with symptomatic HFpEF and BMI of 30 or higher to receive once-weekly semaglutide 2.4 mg or matching placebo for 52 weeks.\n\nRESULTS: Semaglutide reduced cardiovascular death or worsening heart failure events compared with placebo (HR 0.72, 95% CI 0.61-0.85, p < 0.001) and improved KCCQ-CSS by 8.2 points.\n\nCONCLUSIONS: Among patients with obesity-related HFpEF, semaglutide lowered the risk of cardiovascular death or worsening heart failure.",
+      "study_card": {
+        "one_liner_zh": "Level I · RCT | N Engl J Med | n = 1,248 | Among patients with obesity-related HFpEF, semaglutide lowered the risk of ",
+        "pain_point": "BACKGROUND: Obesity is a major driver of heart failure with preserved ejection fraction (HFpEF) and targeted pharmacotherapy is limited.",
+        "core_method": [
+          "研究设计：随机对照试验 (RCT)（Level I）",
+          "干预/靶点：METHODS: We randomly assigned n = 1,248 patients with symptomatic HFpEF and BMI of 30 or higher to receive once-weekly semaglutide 2.4 mg or matching…",
+          "样本量：n = 1,248"
+        ],
+        "key_results": "Semaglutide reduced cardiovascular death or worsening heart failure events compared with placebo (HR 0.72, 95% CI 0.61-0.85, p < 0.001) and improved KCCQ-CSS b…",
+        "limitations": "基于开放获取全文与摘要结构化抽取，临床应用请结合完整方法与亚组分析。",
+        "why_read": "发表于 N Engl J Med · Level I 循证文献（支持 PMC 开放全文精读）"
+      },
+      "content_source": "pmc_oa_fulltext",
+      "content_path": "content/pmid-39601234.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "pmid-39602418",
+      "date": "2026-12-11",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "Lancet",
+      "open_access": true,
+      "identifiers": {
+        "pmid": "39602418",
+        "pmcid": "PMC11602418",
+        "doi": "10.1016/S0140-6736(26)02418-7"
+      },
+      "mesh_terms": [
+        "Carcinoma, Non-Small-Cell Lung",
+        "Immune Checkpoint Inhibitors",
+        "Immunotherapy"
+      ],
+      "clinical_card": {
+        "study_design": "meta_analysis",
+        "evidence_level": "I",
+        "sample_size": "n = 4,620",
+        "primary_endpoint": "Perioperative immunotherapy improved event-free survival (HR 0.64, 95% CI 0.56-0.73, p < 0.001) and overall survival (HR 0.73, 95% CI 0.64-0.83) versus chemoth…",
+        "pico": {
+          "population": "METHODS: We pooled 9 phase 3 randomized trials including 4,620 patients with resectable stage IB-IIIB NSCLC using random-effects models.",
+          "intervention": "We pooled 9 phase 3 randomized trials including 4,620 patients with resectable stage IB-IIIB NSCLC using random-effects models.",
+          "comparator": "versus chemotherapy alone",
+          "outcome": "Perioperative immunotherapy improved event-free survival (HR 0.64, 95% CI 0.56-0.73, p < 0.001) and overall survival (HR 0.73, 95% CI 0.64-0.83) versus chemoth…"
+        },
+        "clinical_takeaway": "Perioperative PD-1/PD-L1 blockade is a Level I standard of care across PD-L1 subgroups.",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 8.41,
+        "resonance": 9.4,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "Level I · 系统综述 / Meta 分析 · OA 全文开放"
+      },
+      "title_en": "Perioperative PD-1/PD-L1 Blockade in Resectable Non-Small-Cell Lung Cancer: A Systematic Review and Meta-Analysis",
+      "title_zh": "围手术期 PD-1/PD-L1 阻断治疗可切除非小细胞肺癌：系统综述与 Meta 分析",
+      "authors": [
+        "Patrick Forde",
+        "Tina Cascone",
+        "Jianxing He"
+      ],
+      "published_at": "2026-12-11T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 8.41,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://europepmc.org/articles/PMC11602418?pdf=render",
+        "github_repo": null,
+        "project_page": "https://europepmc.org/article/PMC/PMC11602418",
+        "primary_url": "https://europepmc.org/article/PMC/PMC11602418",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39602418/"
+      },
+      "tags": [
+        "Meta",
+        "Lancet",
+        "Carcinoma, Non-Small-Cell Lung",
+        "Immune Checkpoint Inhibitors",
+        "Immunotherapy"
+      ],
+      "hf_ai_summary": "BACKGROUND: Perioperative immune checkpoint inhibitors plus chemotherapy are transforming resectable NSCLC management.\n\nMETHODS: We pooled 9 phase 3 randomized trials including 4,620 patients with resectable stage IB-IIIB NSCLC using random-effects models.\n\nRESULTS: Perioperative immunotherapy improved event-free survival (HR 0.64, 95% CI 0.56-0.73, p < 0.001) and overall survival (HR 0.73, 95% CI 0.64-0.83) versus chemotherapy alone.\n\nCONCLUSIONS: Perioperative PD-1/PD-L1 blockade is a Level I standard of care across PD-L1 subgroups.",
+      "study_card": {
+        "one_liner_zh": "Level I · Meta | Lancet | n = 4,620 | Perioperative PD-1/PD-L1 blockade is a Level I standard of care across PD-L1 sub",
+        "pain_point": "METHODS: We pooled 9 phase 3 randomized trials including 4,620 patients with resectable stage IB-IIIB NSCLC using random-effects models.",
+        "core_method": [
+          "研究设计：系统综述 / Meta 分析（Level I）",
+          "干预/靶点：We pooled 9 phase 3 randomized trials including 4,620 patients with resectable stage IB-IIIB NSCLC using random-effects models.",
+          "样本量：n = 4,620"
+        ],
+        "key_results": "Perioperative immunotherapy improved event-free survival (HR 0.64, 95% CI 0.56-0.73, p < 0.001) and overall survival (HR 0.73, 95% CI 0.64-0.83) versus chemoth…",
+        "limitations": "基于开放获取全文与摘要结构化抽取，临床应用请结合完整方法与亚组分析。",
+        "why_read": "发表于 Lancet · Level I 循证文献（支持 PMC 开放全文精读）"
+      },
+      "content_source": "pmc_oa_fulltext",
+      "content_path": "content/pmid-39602418.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "pmid-39603910",
+      "date": "2026-12-10",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "JAMA",
+      "open_access": false,
+      "identifiers": {
+        "pmid": "39603910",
+        "pmcid": null,
+        "doi": "10.1001/jama.2026.3910"
+      },
+      "mesh_terms": [
+        "Sepsis",
+        "Antimicrobial Stewardship",
+        "Procalcitonin"
+      ],
+      "clinical_card": {
+        "study_design": "guideline",
+        "evidence_level": "I",
+        "sample_size": "44 studies",
+        "primary_endpoint": "Procalcitonin-guided de-escalation reduced antibiotic duration by 2.4 days (95% CI 1.7-3.1, p < 0.001) without increasing 28-day mortality.",
+        "pico": {
+          "population": "OBJECTIVE: To update recommendations on sepsis screening, antimicrobial timing and de-escalation for hospitalized adults.",
+          "intervention": "OBJECTIVE: To update recommendations on sepsis screening, antimicrobial timing and de-escalation for hospitalized adults.",
+          "comparator": "常规对照 / 标准治疗（详见全文方法）",
+          "outcome": "Procalcitonin-guided de-escalation reduced antibiotic duration by 2.4 days (95% CI 1.7-3.1, p < 0.001) without increasing 28-day mortality."
+        },
+        "clinical_takeaway": "Structured screening with risk-stratified antimicrobial timing is recommended for adult patients with suspected sepsis.",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 8.04,
+        "resonance": 9.4,
+        "popularity": 4.2,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "Level I · 临床实践指南"
+      },
+      "title_en": "2026 Clinical Practice Guideline for Rapid Sepsis Recognition and Antimicrobial Stewardship",
+      "title_zh": "2026 脓毒症快速识别与抗菌药物管理临床实践指南",
+      "authors": [
+        "Laura Evans",
+        "Andrew Rhodes"
+      ],
+      "published_at": "2026-12-10T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 8.04,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": null,
+        "github_repo": null,
+        "project_page": null,
+        "primary_url": "https://doi.org/10.1001/jama.2026.3910",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39603910/"
+      },
+      "tags": [
+        "指南",
+        "JAMA",
+        "Sepsis",
+        "Antimicrobial Stewardship",
+        "Procalcitonin"
+      ],
+      "hf_ai_summary": "OBJECTIVE: To update recommendations on sepsis screening, antimicrobial timing and de-escalation for hospitalized adults.\n\nMETHODS: An international panel applied GRADE across 44 randomized trials and 118 observational cohorts.\n\nRESULTS: Procalcitonin-guided de-escalation reduced antibiotic duration by 2.4 days (95% CI 1.7-3.1, p < 0.001) without increasing 28-day mortality.\n\nCONCLUSIONS: Structured screening with risk-stratified antimicrobial timing is recommended for adult patients with suspected sepsis.",
+      "study_card": {
+        "one_liner_zh": "Level I · 指南 | JAMA | 44 studies | Structured screening with risk-stratified antimicrobial timing is recommended for a",
+        "pain_point": "OBJECTIVE: To update recommendations on sepsis screening, antimicrobial timing and de-escalation for hospitalized adults.",
+        "core_method": [
+          "研究设计：临床实践指南（Level I）",
+          "干预/靶点：OBJECTIVE: To update recommendations on sepsis screening, antimicrobial timing and de-escalation for hospitalized adults.",
+          "样本量：44 studies"
+        ],
+        "key_results": "Procalcitonin-guided de-escalation reduced antibiotic duration by 2.4 days (95% CI 1.7-3.1, p < 0.001) without increasing 28-day mortality.",
+        "limitations": "期刊正文受版权保护，仅展示开放摘要与循证卡片，完整正文请跳转期刊官网。",
+        "why_read": "发表于 JAMA · Level I 循证文献"
+      },
+      "content_source": "pubmed_abstract",
+      "content_path": "content/pmid-39603910.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "pmid-39604722",
+      "date": "2026-12-09",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "Nat Med",
+      "open_access": true,
+      "identifiers": {
+        "pmid": "39604722",
+        "pmcid": "PMC11604722",
+        "doi": "10.1038/s41591-026-04722-1"
+      },
+      "mesh_terms": [
+        "Artificial Intelligence",
+        "Tomography, X-Ray Computed",
+        "Pulmonary Embolism"
+      ],
+      "clinical_card": {
+        "study_design": "cohort",
+        "evidence_level": "II",
+        "sample_size": "n = 18,450",
+        "primary_endpoint": "The model achieved a macro-averaged AUROC of 0.94 (95% CI 0.92-0.96) and reduced pulmonary embolism report turnaround from 48 to 17 minutes (p < 0.001).",
+        "pico": {
+          "population": "METHODS: In a prospective cohort study we enrolled 18,450 consecutive adult patients undergoing emergency chest CT at 14 hospitals.",
+          "intervention": "METHODS: In a prospective cohort study we enrolled 18,450 consecutive adult patients undergoing emergency chest CT at 14 hospitals.",
+          "comparator": "常规对照 / 标准治疗（详见全文方法）",
+          "outcome": "The model achieved a macro-averaged AUROC of 0.94 (95% CI 0.92-0.96) and reduced pulmonary embolism report turnaround from 48 to 17 minutes (p < 0.001)."
+        },
+        "clinical_takeaway": "Clinical vision-language models can reliably prioritize urgent chest CT interpretation under radiologist oversight.",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 8,
+        "resonance": 8.2,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "Level II · 队列研究 (Cohort) · OA 全文开放"
+      },
+      "title_en": "Prospective Multi-Center Validation of a Vision-Language Foundation Model for Urgent Chest CT Triage",
+      "title_zh": "视觉-语言基础模型用于急诊胸部 CT 分诊的前瞻性多中心验证",
+      "authors": [
+        "Pranav Rajpurkar",
+        "Eric Topol"
+      ],
+      "published_at": "2026-12-09T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 8,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://europepmc.org/articles/PMC11604722?pdf=render",
+        "github_repo": null,
+        "project_page": "https://europepmc.org/article/PMC/PMC11604722",
+        "primary_url": "https://europepmc.org/article/PMC/PMC11604722",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39604722/"
+      },
+      "tags": [
+        "队列",
+        "Nat Med",
+        "Artificial Intelligence",
+        "Tomography, X-Ray Computed",
+        "Pulmonary Embolism"
+      ],
+      "hf_ai_summary": "BACKGROUND: Emergency radiology workloads delay reporting of life-threatening thoracic findings.\n\nMETHODS: In a prospective cohort study we enrolled 18,450 consecutive adult patients undergoing emergency chest CT at 14 hospitals.\n\nRESULTS: The model achieved a macro-averaged AUROC of 0.94 (95% CI 0.92-0.96) and reduced pulmonary embolism report turnaround from 48 to 17 minutes (p < 0.001).\n\nCONCLUSIONS: Clinical vision-language models can reliably prioritize urgent chest CT interpretation under radiologist oversight.",
+      "study_card": {
+        "one_liner_zh": "Level II · 队列 | Nat Med | n = 18,450 | Clinical vision-language models can reliably prioritize urgent chest CT interpr",
+        "pain_point": "METHODS: In a prospective cohort study we enrolled 18,450 consecutive adult patients undergoing emergency chest CT at 14 hospitals.",
+        "core_method": [
+          "研究设计：队列研究 (Cohort)（Level II）",
+          "干预/靶点：METHODS: In a prospective cohort study we enrolled 18,450 consecutive adult patients undergoing emergency chest CT at 14 hospitals.",
+          "样本量：n = 18,450"
+        ],
+        "key_results": "The model achieved a macro-averaged AUROC of 0.94 (95% CI 0.92-0.96) and reduced pulmonary embolism report turnaround from 48 to 17 minutes (p < 0.001).",
+        "limitations": "基于开放获取全文与摘要结构化抽取，临床应用请结合完整方法与亚组分析。",
+        "why_read": "发表于 Nat Med · Level II 循证文献（支持 PMC 开放全文精读）"
+      },
+      "content_source": "pmc_oa_fulltext",
+      "content_path": "content/pmid-39604722.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "pmid-39605831",
+      "date": "2026-12-08",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "pubmed"
+      ],
+      "source_label": "PubMed 精选检索",
+      "journal": "Nat Biotechnol",
+      "open_access": true,
+      "identifiers": {
+        "pmid": "39605831",
+        "pmcid": "PMC11605831",
+        "doi": "10.1038/s41587-026-05831-x"
+      },
+      "mesh_terms": [
+        "Pancreatic Neoplasms",
+        "Single-Cell Analysis",
+        "Cancer-Associated Fibroblasts"
+      ],
+      "clinical_card": {
+        "study_design": "basic_science",
+        "evidence_level": "basic",
+        "sample_size": null,
+        "primary_endpoint": null,
+        "pico": {
+          "population": "METHODS: We integrated spatial transcriptomics and single-cell RNA-seq in murine KPC tumors and organoid co-culture models with CRISPR knockout in vi…",
+          "intervention": "METHODS: We integrated spatial transcriptomics and single-cell RNA-seq in murine KPC tumors and organoid co-culture models with CRISPR knockout in vi…",
+          "comparator": "METHODS: We integrated spatial transcriptomics and single-cell RNA-seq in murine KPC tumors and organoid co-culture models with CRISPR knockout in vi…",
+          "outcome": "CXCL13+ LRRC15+ fibroblasts signaling via TGF-beta located adjacent to exhausted CD8+ T cells; their ablation restored granzyme B expression 3.4-fold."
+        },
+        "clinical_takeaway": "Targeting spatially restricted stromal niches reverses T-cell exhaustion in preclinical pancreatic cancer models.",
+        "card_variant": "basic_science"
+      },
+      "score_breakdown": {
+        "total": 7.8,
+        "resonance": 7.6,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 9.6,
+        "llm_score": null,
+        "why_recommended": "基础研究 · 基础医学 / 机制多组学 · OA 全文开放"
+      },
+      "title_en": "Spatial Single-Cell Transcriptomics Maps CXCL13+ Fibroblast Niches Driving T-Cell Exhaustion in Murine Pancreatic Organoids",
+      "title_zh": "空间单细胞转录组揭示 CXCL13+ 成纤维细胞微环境驱动胰腺类器官 T 细胞耗竭",
+      "authors": [
+        "Aviv Regev",
+        "David Tuveson"
+      ],
+      "published_at": "2026-12-08T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 7.8,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://europepmc.org/articles/PMC11605831?pdf=render",
+        "github_repo": null,
+        "project_page": "https://europepmc.org/article/PMC/PMC11605831",
+        "primary_url": "https://europepmc.org/article/PMC/PMC11605831",
+        "discussion_url": "https://pubmed.ncbi.nlm.nih.gov/39605831/"
+      },
+      "tags": [
+        "基础机制",
+        "Nat Biotechnol",
+        "Pancreatic Neoplasms",
+        "Single-Cell Analysis",
+        "Cancer-Associated Fibroblasts"
+      ],
+      "hf_ai_summary": "BACKGROUND: Pancreatic cancer resists checkpoint blockade through an immunosuppressive stroma.\n\nMETHODS: We integrated spatial transcriptomics and single-cell RNA-seq in murine KPC tumors and organoid co-culture models with CRISPR knockout in vitro.\n\nRESULTS: CXCL13+ LRRC15+ fibroblasts signaling via TGF-beta located adjacent to exhausted CD8+ T cells; their ablation restored granzyme B expression 3.4-fold.\n\nCONCLUSIONS: Targeting spatially restricted stromal niches reverses T-cell exhaustion in preclinical pancreatic cancer models.",
+      "study_card": {
+        "one_liner_zh": "基础研究 · 基础机制 | Nat Biotechnol | Targeting spatially restricted stromal niches reverses T-cell exhaustion in preclinical",
+        "pain_point": "METHODS: We integrated spatial transcriptomics and single-cell RNA-seq in murine KPC tumors and organoid co-culture models with CRISPR knockout in vi…",
+        "core_method": [
+          "研究设计：基础医学 / 机制多组学（基础研究）",
+          "干预/靶点：METHODS: We integrated spatial transcriptomics and single-cell RNA-seq in murine KPC tumors and organoid co-culture models with CRISPR knockout in vi…"
+        ],
+        "key_results": "CXCL13+ LRRC15+ fibroblasts signaling via TGF-beta located adjacent to exhausted CD8+ T cells; their ablation restored granzyme B expression 3.4-fold.",
+        "limitations": "基于开放获取全文与摘要结构化抽取，临床应用请结合完整方法与亚组分析。",
+        "why_read": "发表于 Nat Biotechnol · 基础研究 循证文献（支持 PMC 开放全文精读）"
+      },
+      "content_source": "pmc_oa_fulltext",
+      "content_path": "content/pmid-39605831.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "medrxiv-10.1101-2026.12.01.26318001",
+      "date": "2026-12-11",
+      "discipline": "medicine",
+      "item_type": "paper",
+      "sources": [
+        "medrxiv"
+      ],
+      "source_label": "medRxiv 医学预印本",
+      "journal": "medRxiv",
+      "open_access": true,
+      "identifiers": {
+        "pmid": null,
+        "pmcid": null,
+        "doi": "10.1101/2026.12.01.26318001"
+      },
+      "mesh_terms": [
+        "endocrinology"
+      ],
+      "clinical_card": {
+        "study_design": "preprint",
+        "evidence_level": "preprint",
+        "sample_size": "n = 9,310",
+        "primary_endpoint": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation was assoc…",
+        "pico": {
+          "population": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation…",
+          "intervention": "Real-World Effectiveness of Dual GIP/GLP-1 Receptor Agonists on Major Adverse Kidney Events: Target Trial Emulation",
+          "comparator": "versus basal insulin (HR 0",
+          "outcome": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation was assoc…"
+        },
+        "clinical_takeaway": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation was assoc…",
+        "card_variant": "clinical"
+      },
+      "score_breakdown": {
+        "total": 6.73,
+        "resonance": 6,
+        "popularity": 6.5,
+        "topic_match": 7.2,
+        "freshness": 8.4,
+        "authority": 7.4,
+        "llm_score": null,
+        "why_recommended": "Preprint · 预印本 (未同行评议) · OA 全文开放"
+      },
+      "title_en": "Real-World Effectiveness of Dual GIP/GLP-1 Receptor Agonists on Major Adverse Kidney Events: Target Trial Emulation",
+      "title_zh": "GIP/GLP-1 双受体激动剂对主要不良肾脏事件的真实世界疗效：目标试验模拟（预印本）",
+      "authors": [
+        "Ziyad Al-Aly",
+        "Yan Xie",
+        "Benjamin Bowe"
+      ],
+      "published_at": "2026-12-11T00:00:00Z",
+      "metrics": {
+        "upvotes": 0,
+        "github_stars": 0,
+        "relevance_score": 6.73,
+        "source_count": 1
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": "https://www.medrxiv.org/content/10.1101/2026.12.01.26318001v1.full.pdf",
+        "github_repo": null,
+        "project_page": null,
+        "primary_url": "https://www.medrxiv.org/content/10.1101/2026.12.01.26318001v1",
+        "discussion_url": null
+      },
+      "tags": [
+        "预印本",
+        "medRxiv",
+        "endocrinology"
+      ],
+      "hf_ai_summary": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation was associated with lower risk of major adverse kidney events versus basal insulin (HR 0.76, 95% CI 0.68-0.86, p < 0.001).",
+      "study_card": {
+        "one_liner_zh": "Preprint · 预印本 | medRxiv | n = 9,310 | Using an active-comparator new-user target trial emulation among 9,310 adults w",
+        "pain_point": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation…",
+        "core_method": [
+          "研究设计：预印本 (未同行评议)（Preprint）",
+          "干预/靶点：Real-World Effectiveness of Dual GIP/GLP-1 Receptor Agonists on Major Adverse Kidney Events: Target Trial Emulation",
+          "样本量：n = 9,310"
+        ],
+        "key_results": "Using an active-comparator new-user target trial emulation among 9,310 adults with type 2 diabetes and chronic kidney disease, tirzepatide initiation was assoc…",
+        "limitations": "预印本尚未经过同行评议，临床决策前须审慎核验。",
+        "why_read": "发表于 medRxiv · Preprint 循证文献（支持 PMC 开放全文精读）"
+      },
+      "content_source": "pubmed_abstract",
+      "content_path": "content/medrxiv-10.1101-2026.12.01.26318001.md",
+      "enrichment_source": "fallback"
+    }
+  ]
+}

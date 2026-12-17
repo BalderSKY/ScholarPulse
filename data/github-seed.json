@@ -1,0 +1,383 @@
+{
+  "updated_at": "2026-12-15T02:00:00Z",
+  "available_dates": ["2026-12-15"],
+  "recent_papers": [
+    {
+      "id": "gh-vllm-project-vllm",
+      "date": "2026-12-15",
+      "discipline": "github-radar",
+      "item_type": "repo",
+      "sources": ["github", "ossinsight"],
+      "source_label": "OSS Insight 24h 星标飙升榜",
+      "repo_card": {
+        "full_name": "vllm-project/vllm",
+        "language": "Python",
+        "license": "Apache-2.0",
+        "stars": 52400,
+        "forks": 8700,
+        "stars_delta": 215,
+        "delta_window": "daily",
+        "category": "paper_code",
+        "homepage": "https://docs.vllm.ai",
+        "arxiv_url": "https://arxiv.org/abs/2309.06180",
+        "paper_url": "https://arxiv.org/abs/2309.06180",
+        "has_lean_blueprint": false,
+        "topics": ["llm", "inference", "pagedattention", "cuda", "sosp"]
+      },
+      "score_breakdown": {
+        "total": 9.4,
+        "resonance": 9.1,
+        "popularity": 9.8,
+        "topic_match": 9.2,
+        "freshness": 9.3,
+        "authority": 9.4,
+        "llm_score": null,
+        "why_recommended": "OSS Insight 24h 飙升 + SOSP PagedAttention 论文官方实现"
+      },
+      "title_en": "vllm-project/vllm: High-throughput and memory-efficient inference engine for LLMs (arXiv:2309.06180)",
+      "title_zh": "vLLM：基于 PagedAttention 的高吞吐大模型推理与服务引擎（附 SOSP 论文）",
+      "authors": ["vllm-project"],
+      "published_at": "2026-12-14T22:10:00Z",
+      "metrics": {
+        "upvotes": 215,
+        "github_stars": 52400,
+        "relevance_score": 9.4,
+        "source_count": 2
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": "https://arxiv.org/abs/2309.06180",
+        "pdf_url": null,
+        "github_repo": "https://github.com/vllm-project/vllm",
+        "project_page": "https://docs.vllm.ai",
+        "primary_url": "https://github.com/vllm-project/vllm",
+        "discussion_url": null
+      },
+      "tags": ["论文复现", "Python", "arXiv", "inference"],
+      "one_liner_zh": "[论文复现 · Python] SOSP PagedAttention 论文官方开源推理引擎，支持 FP8/投机解码与多模态部署",
+      "content_source": "github_readme",
+      "content_path": "content/gh-vllm-project-vllm.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "gh-deepseek-ai-flashmla",
+      "date": "2026-12-15",
+      "discipline": "github-radar",
+      "item_type": "repo",
+      "sources": ["github", "gh-trending-daily"],
+      "source_label": "GitHub Trending 全站日榜",
+      "repo_card": {
+        "full_name": "deepseek-ai/FlashMLA",
+        "language": "C++",
+        "license": "MIT",
+        "stars": 11800,
+        "forks": 920,
+        "stars_delta": 188,
+        "delta_window": "daily",
+        "category": "ai_system",
+        "homepage": "https://github.com/deepseek-ai/FlashMLA",
+        "arxiv_url": "https://arxiv.org/abs/2412.19437",
+        "paper_url": "https://arxiv.org/abs/2412.19437",
+        "has_lean_blueprint": false,
+        "topics": ["cuda", "mla", "hopper", "llm-inference", "kernel"]
+      },
+      "score_breakdown": {
+        "total": 9.2,
+        "resonance": 9.0,
+        "popularity": 9.5,
+        "topic_match": 9.0,
+        "freshness": 9.2,
+        "authority": 9.3,
+        "llm_score": null,
+        "why_recommended": "GitHub Trending 日榜热门 · Hopper GPU 变长序列 MLA 极致解码 Kernel"
+      },
+      "title_en": "deepseek-ai/FlashMLA: Efficient Multi-Head Latent Attention decoding kernels for Hopper GPUs",
+      "title_zh": "FlashMLA：DeepSeek 开源的高效多头潜在注意力（MLA）GPU 解码内核",
+      "authors": ["deepseek-ai"],
+      "published_at": "2026-12-14T18:30:00Z",
+      "metrics": {
+        "upvotes": 188,
+        "github_stars": 11800,
+        "relevance_score": 9.2,
+        "source_count": 2
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": "https://arxiv.org/abs/2412.19437",
+        "pdf_url": null,
+        "github_repo": "https://github.com/deepseek-ai/FlashMLA",
+        "project_page": "https://github.com/deepseek-ai/FlashMLA",
+        "primary_url": "https://github.com/deepseek-ai/FlashMLA",
+        "discussion_url": null
+      },
+      "tags": ["AI 系统", "C++", "arXiv", "cuda"],
+      "one_liner_zh": "[AI 系统 · C++] 面向 Hopper 架构优化的 MLA 变长序列解码算子，显著压低长上下文显存带宽瓶颈",
+      "content_source": "github_readme",
+      "content_path": "content/gh-deepseek-ai-flashmla.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "gh-modelcontextprotocol-servers",
+      "date": "2026-12-15",
+      "discipline": "github-radar",
+      "item_type": "repo",
+      "sources": ["github", "ossinsight"],
+      "source_label": "OSS Insight 24h 星标飙升榜",
+      "repo_card": {
+        "full_name": "modelcontextprotocol/servers",
+        "language": "TypeScript",
+        "license": "MIT",
+        "stars": 48900,
+        "forks": 5600,
+        "stars_delta": 310,
+        "delta_window": "daily",
+        "category": "devtools",
+        "homepage": "https://modelcontextprotocol.io",
+        "arxiv_url": null,
+        "paper_url": null,
+        "has_lean_blueprint": false,
+        "topics": ["mcp", "ai-agent", "typescript", "tools"]
+      },
+      "score_breakdown": {
+        "total": 9.1,
+        "resonance": 8.6,
+        "popularity": 9.7,
+        "topic_match": 9.0,
+        "freshness": 9.4,
+        "authority": 9.2,
+        "llm_score": null,
+        "why_recommended": "MCP 协议官方参考实现仓，日增星标持续领跑 Agent 生态"
+      },
+      "title_en": "modelcontextprotocol/servers: Model Context Protocol reference servers",
+      "title_zh": "MCP Official Servers：模型上下文协议（MCP）官方参考工具服务端集合",
+      "authors": ["modelcontextprotocol"],
+      "published_at": "2026-12-15T00:10:00Z",
+      "metrics": {
+        "upvotes": 310,
+        "github_stars": 48900,
+        "relevance_score": 9.1,
+        "source_count": 2
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": null,
+        "github_repo": "https://github.com/modelcontextprotocol/servers",
+        "project_page": "https://modelcontextprotocol.io",
+        "primary_url": "https://github.com/modelcontextprotocol/servers",
+        "discussion_url": null
+      },
+      "tags": ["开发工具", "TypeScript", "mcp", "ai-agent"],
+      "one_liner_zh": "[开发工具 · TypeScript] MCP 协议官方参考 Server 仓库，统一 LLM Agent 访问文件、数据库与检索工具",
+      "content_source": "github_readme",
+      "content_path": "content/gh-modelcontextprotocol-servers.md",
+      "enrichment_source": "fallback"
+    }
+  ],
+  "papers": [
+    {
+      "id": "gh-vllm-project-vllm",
+      "date": "2026-12-15",
+      "discipline": "github-radar",
+      "item_type": "repo",
+      "sources": ["github", "ossinsight"],
+      "source_label": "OSS Insight 24h 星标飙升榜",
+      "repo_card": {
+        "full_name": "vllm-project/vllm",
+        "language": "Python",
+        "license": "Apache-2.0",
+        "stars": 52400,
+        "forks": 8700,
+        "stars_delta": 215,
+        "delta_window": "daily",
+        "category": "paper_code",
+        "homepage": "https://docs.vllm.ai",
+        "arxiv_url": "https://arxiv.org/abs/2309.06180",
+        "paper_url": "https://arxiv.org/abs/2309.06180",
+        "has_lean_blueprint": false,
+        "topics": ["llm", "inference", "pagedattention", "cuda", "sosp"]
+      },
+      "score_breakdown": {
+        "total": 9.4,
+        "resonance": 9.1,
+        "popularity": 9.8,
+        "topic_match": 9.2,
+        "freshness": 9.3,
+        "authority": 9.4,
+        "llm_score": null,
+        "why_recommended": "OSS Insight 24h 飙升 + SOSP PagedAttention 论文官方实现"
+      },
+      "title_en": "vllm-project/vllm: High-throughput and memory-efficient inference engine for LLMs (arXiv:2309.06180)",
+      "title_zh": "vLLM：基于 PagedAttention 的高吞吐大模型推理与服务引擎（附 SOSP 论文）",
+      "authors": ["vllm-project"],
+      "published_at": "2026-12-14T22:10:00Z",
+      "metrics": {
+        "upvotes": 215,
+        "github_stars": 52400,
+        "relevance_score": 9.4,
+        "source_count": 2
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": "https://arxiv.org/abs/2309.06180",
+        "pdf_url": null,
+        "github_repo": "https://github.com/vllm-project/vllm",
+        "project_page": "https://docs.vllm.ai",
+        "primary_url": "https://github.com/vllm-project/vllm",
+        "discussion_url": null
+      },
+      "tags": ["论文复现", "Python", "arXiv", "inference"],
+      "hf_ai_summary": "A high-throughput and memory-efficient inference and serving engine for LLMs powered by PagedAttention.",
+      "study_card": {
+        "one_liner_zh": "[论文复现 · Python] SOSP PagedAttention 论文官方开源推理引擎，支持 FP8/投机解码与多模态部署",
+        "pain_point": "传统连续 KV Cache 分配导致大量显存碎片与并发吞吐受限。",
+        "core_method": [
+          "借鉴操作系统虚拟内存分页思想，以 PagedAttention 实现非连续 KV 块管理",
+          "支持 Continuous Batching、前缀缓存、FP8 量化与投机解码"
+        ],
+        "key_results": "相比早期 HuggingFace 推理实现吞吐提升最高 24 倍，成为开源社区事实标准。",
+        "limitations": "多节点张量并行与异构卡调度仍需结合具体硬件内核调优。",
+        "why_read": "论文算法直接转化为工业级开源基础设施的代表项目。"
+      },
+      "content_source": "github_readme",
+      "content_path": "content/gh-vllm-project-vllm.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "gh-deepseek-ai-flashmla",
+      "date": "2026-12-15",
+      "discipline": "github-radar",
+      "item_type": "repo",
+      "sources": ["github", "gh-trending-daily"],
+      "source_label": "GitHub Trending 全站日榜",
+      "repo_card": {
+        "full_name": "deepseek-ai/FlashMLA",
+        "language": "C++",
+        "license": "MIT",
+        "stars": 11800,
+        "forks": 920,
+        "stars_delta": 188,
+        "delta_window": "daily",
+        "category": "ai_system",
+        "homepage": "https://github.com/deepseek-ai/FlashMLA",
+        "arxiv_url": "https://arxiv.org/abs/2412.19437",
+        "paper_url": "https://arxiv.org/abs/2412.19437",
+        "has_lean_blueprint": false,
+        "topics": ["cuda", "mla", "hopper", "llm-inference", "kernel"]
+      },
+      "score_breakdown": {
+        "total": 9.2,
+        "resonance": 9.0,
+        "popularity": 9.5,
+        "topic_match": 9.0,
+        "freshness": 9.2,
+        "authority": 9.3,
+        "llm_score": null,
+        "why_recommended": "GitHub Trending 日榜热门 · Hopper GPU 变长序列 MLA 极致解码 Kernel"
+      },
+      "title_en": "deepseek-ai/FlashMLA: Efficient Multi-Head Latent Attention decoding kernels for Hopper GPUs",
+      "title_zh": "FlashMLA：DeepSeek 开源的高效多头潜在注意力（MLA）GPU 解码内核",
+      "authors": ["deepseek-ai"],
+      "published_at": "2026-12-14T18:30:00Z",
+      "metrics": {
+        "upvotes": 188,
+        "github_stars": 11800,
+        "relevance_score": 9.2,
+        "source_count": 2
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": "https://arxiv.org/abs/2412.19437",
+        "pdf_url": null,
+        "github_repo": "https://github.com/deepseek-ai/FlashMLA",
+        "project_page": "https://github.com/deepseek-ai/FlashMLA",
+        "primary_url": "https://github.com/deepseek-ai/FlashMLA",
+        "discussion_url": null
+      },
+      "tags": ["AI 系统", "C++", "arXiv", "cuda"],
+      "hf_ai_summary": "Efficient Multi-Head Latent Attention decoding kernel optimized for variable-length sequences on NVIDIA Hopper GPUs.",
+      "study_card": {
+        "one_liner_zh": "[AI 系统 · C++] 面向 Hopper 架构优化的 MLA 变长序列解码算子，显著压低长上下文显存带宽瓶颈",
+        "pain_point": "长上下文解码阶段受限于 HBM 带宽，标准注意力算子难以发挥 Hopper 算力。",
+        "core_method": [
+          "针对 DeepSeek MLA 低秩 KV 压缩结构定制分页 KV Cache 与 Warp 级流水调度",
+          "支持 BF16 与 FP8 计算路径及变长序列零填充批处理"
+        ],
+        "key_results": "在 H800 SXM5 上实现最高 3000 GB/s 显存带宽利用率与 580 TFLOPS 计算吞吐。",
+        "limitations": "当前原生极致优化主要面向 NVIDIA Hopper（SM90）及以上架构。",
+        "why_read": "理解新一代低秩注意力架构与底层 CUDA Kernel 协同设计的必读仓库。"
+      },
+      "content_source": "github_readme",
+      "content_path": "content/gh-deepseek-ai-flashmla.md",
+      "enrichment_source": "fallback"
+    },
+    {
+      "id": "gh-modelcontextprotocol-servers",
+      "date": "2026-12-15",
+      "discipline": "github-radar",
+      "item_type": "repo",
+      "sources": ["github", "ossinsight"],
+      "source_label": "OSS Insight 24h 星标飙升榜",
+      "repo_card": {
+        "full_name": "modelcontextprotocol/servers",
+        "language": "TypeScript",
+        "license": "MIT",
+        "stars": 48900,
+        "forks": 5600,
+        "stars_delta": 310,
+        "delta_window": "daily",
+        "category": "devtools",
+        "homepage": "https://modelcontextprotocol.io",
+        "arxiv_url": null,
+        "paper_url": null,
+        "has_lean_blueprint": false,
+        "topics": ["mcp", "ai-agent", "typescript", "tools"]
+      },
+      "score_breakdown": {
+        "total": 9.1,
+        "resonance": 8.6,
+        "popularity": 9.7,
+        "topic_match": 9.0,
+        "freshness": 9.4,
+        "authority": 9.2,
+        "llm_score": null,
+        "why_recommended": "MCP 协议官方参考实现仓，日增星标持续领跑 Agent 生态"
+      },
+      "title_en": "modelcontextprotocol/servers: Model Context Protocol reference servers",
+      "title_zh": "MCP Official Servers：模型上下文协议（MCP）官方参考工具服务端集合",
+      "authors": ["modelcontextprotocol"],
+      "published_at": "2026-12-15T00:10:00Z",
+      "metrics": {
+        "upvotes": 310,
+        "github_stars": 48900,
+        "relevance_score": 9.1,
+        "source_count": 2
+      },
+      "links": {
+        "hf_url": null,
+        "arxiv_url": null,
+        "pdf_url": null,
+        "github_repo": "https://github.com/modelcontextprotocol/servers",
+        "project_page": "https://modelcontextprotocol.io",
+        "primary_url": "https://github.com/modelcontextprotocol/servers",
+        "discussion_url": null
+      },
+      "tags": ["开发工具", "TypeScript", "mcp", "ai-agent"],
+      "hf_ai_summary": "Official reference implementations of Model Context Protocol servers enabling secure LLM access to tools and data sources.",
+      "study_card": {
+        "one_liner_zh": "[开发工具 · TypeScript] MCP 协议官方参考 Server 仓库，统一 LLM Agent 访问文件、数据库与检索工具",
+        "pain_point": "不同大模型与外部数据源间存在 M×N 重复胶水集成成本。",
+        "core_method": [
+          "通过标准化 JSON-RPC 2.0 协议暴露 Resources、Tools 与 Prompts 原语",
+          "提供 Filesystem、Git、Fetch、Memory、Sequential Thinking 等官方参考实现"
+        ],
+        "key_results": "已被主流 IDE 与 Agent 客户端广泛采纳为工具接入事实标准。",
+        "limitations": "生产部署时仍需在宿主侧实施最小权限与域白名单约束。",
+        "why_read": "构建可扩展科研 Agent 工具生态的标准参考源码。"
+      },
+      "content_source": "github_readme",
+      "content_path": "content/gh-modelcontextprotocol-servers.md",
+      "enrichment_source": "fallback"
+    }
+  ]
+}

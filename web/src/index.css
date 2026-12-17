@@ -1,0 +1,452 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+/* ============================================================================
+   HF PaperPulse Tactical Terminal Design System (Arknights / ZZZ inspired)
+   Supports 4 themes: tactical (default), light, sepia, oled
+   ============================================================================ */
+
+:root,
+html[data-theme="tactical"] {
+  --bg: #070b14;
+  --surface: #0e1525;
+  --surface-muted: #151f33;
+  --surface-elevated: #121b2e;
+  --text: #eef4ff;
+  --text-secondary: #b9c7e0;
+  --text-muted: #7285a6;
+  --border: #1e2d4a;
+  --border-strong: #2d436b;
+  --accent: #22d3ee;
+  --accent-hover: #06b6d4;
+  --accent-soft: rgba(34, 211, 238, 0.13);
+  --accent-text: #67e8f9;
+  --accent-secondary: #3b82f6;
+  --ssr: #f59e0b;
+  --ssr-soft: rgba(245, 158, 11, 0.16);
+  --ssr-text: #fcd34d;
+  --sr: #a855f7;
+  --sr-soft: rgba(168, 85, 247, 0.16);
+  --sr-text: #d8b4fe;
+  --cleared: #10b981;
+  --cleared-soft: rgba(16, 185, 129, 0.15);
+  --grid-dot: rgba(56, 189, 248, 0.13);
+  --code-bg: #050912;
+  --code-text: #dbeafe;
+  --inline-code-bg: #172540;
+  --inline-code-text: #7dd3fc;
+  --badge-amber-bg: rgba(245, 158, 11, 0.16);
+  --badge-amber-text: #fcd34d;
+  --badge-emerald-bg: rgba(16, 185, 129, 0.16);
+  --badge-emerald-text: #6ee7b7;
+  --zh-surface: #121e33;
+  --zh-outline: #263d63;
+  --zh-rail: #22d3ee;
+  --zh-text: #f5f9ff;
+  --reader-orig-text: #d5e2f5;
+  --cite-bg: rgba(34, 211, 238, 0.14);
+  --cite-text: #7dd3fc;
+  --btn-accent-text: #05101a;
+  --tone-good-bg: rgba(16, 185, 129, 0.15);
+  --tone-good-text: #6ee7b7;
+  --tone-good-border: rgba(16, 185, 129, 0.4);
+  --tone-warn-bg: rgba(245, 158, 11, 0.16);
+  --tone-warn-text: #fcd34d;
+  --tone-warn-border: rgba(245, 158, 11, 0.42);
+  --tone-danger-bg: rgba(244, 63, 94, 0.16);
+  --tone-danger-text: #fda4af;
+  --tone-danger-border: rgba(244, 63, 94, 0.42);
+  --tone-info-bg: rgba(14, 165, 233, 0.16);
+  --tone-info-text: #7dd3fc;
+  --tone-info-border: rgba(14, 165, 233, 0.42);
+  --tone-purple-bg: rgba(168, 85, 247, 0.16);
+  --tone-purple-text: #d8b4fe;
+  --tone-purple-border: rgba(168, 85, 247, 0.42);
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --bg: #f1f5fb;
+  --surface: #ffffff;
+  --surface-muted: #e8eef7;
+  --surface-elevated: #ffffff;
+  --text: #0b1324;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --border: #d7e1ef;
+  --border-strong: #b6c7df;
+  --accent: #0284c7;
+  --accent-hover: #0369a1;
+  --accent-soft: rgba(2, 132, 199, 0.1);
+  --accent-text: #0369a1;
+  --accent-secondary: #2563eb;
+  --ssr: #d97706;
+  --ssr-soft: rgba(217, 119, 6, 0.13);
+  --ssr-text: #b45309;
+  --sr: #7c3aed;
+  --sr-soft: rgba(124, 58, 237, 0.11);
+  --sr-text: #6d28d9;
+  --cleared: #059669;
+  --cleared-soft: rgba(5, 150, 105, 0.12);
+  --grid-dot: rgba(15, 23, 42, 0.08);
+  --code-bg: #0f172a;
+  --code-text: #e2e8f0;
+  --inline-code-bg: #e2e8f0;
+  --inline-code-text: #0f172a;
+  --badge-amber-bg: #fef3c7;
+  --badge-amber-text: #92400e;
+  --badge-emerald-bg: #d1fae5;
+  --badge-emerald-text: #065f46;
+  --zh-surface: #ffffff;
+  --zh-outline: #cfe0f5;
+  --zh-rail: #0284c7;
+  --zh-text: #0b1324;
+  --reader-orig-text: #1e293b;
+  --cite-bg: rgba(2, 132, 199, 0.1);
+  --cite-text: #0369a1;
+  --btn-accent-text: #ffffff;
+  --tone-good-bg: #ecfdf5;
+  --tone-good-text: #047857;
+  --tone-good-border: #6ee7b7;
+  --tone-warn-bg: #fffbeb;
+  --tone-warn-text: #b45309;
+  --tone-warn-border: #fcd34d;
+  --tone-danger-bg: #fff1f2;
+  --tone-danger-text: #be123c;
+  --tone-danger-border: #fda4af;
+  --tone-info-bg: #f0f9ff;
+  --tone-info-text: #0369a1;
+  --tone-info-border: #7dd3fc;
+  --tone-purple-bg: #f5f3ff;
+  --tone-purple-text: #6d28d9;
+  --tone-purple-border: #c4b5fd;
+  color-scheme: light;
+}
+
+html[data-theme="sepia"] {
+  --bg: #f4ecd8;
+  --surface: #fbf6ea;
+  --surface-muted: #eae0c8;
+  --surface-elevated: #fdf9f0;
+  --text: #332717;
+  --text-secondary: #4e3f2b;
+  --text-muted: #75634a;
+  --border: #dfd1b4;
+  --border-strong: #c8b48e;
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-soft: #f5e6c8;
+  --accent-text: #92400e;
+  --accent-secondary: #a16207;
+  --ssr: #b45309;
+  --ssr-soft: rgba(180, 83, 9, 0.14);
+  --ssr-text: #92400e;
+  --sr: #7e22ce;
+  --sr-soft: rgba(126, 34, 206, 0.12);
+  --sr-text: #6b21a8;
+  --cleared: #15803d;
+  --cleared-soft: rgba(21, 128, 61, 0.13);
+  --grid-dot: rgba(120, 90, 50, 0.12);
+  --code-bg: #2b2218;
+  --code-text: #f3ead8;
+  --inline-code-bg: #e8dcc2;
+  --inline-code-text: #3b2d1b;
+  --badge-amber-bg: #f5deb3;
+  --badge-amber-text: #7c3f00;
+  --badge-emerald-bg: #dcecd8;
+  --badge-emerald-text: #275632;
+  --zh-surface: #fffdf7;
+  --zh-outline: #d6c39f;
+  --zh-rail: #b45309;
+  --zh-text: #22170b;
+  --reader-orig-text: #3b2d1b;
+  --cite-bg: rgba(180, 83, 9, 0.11);
+  --cite-text: #92400e;
+  --btn-accent-text: #ffffff;
+  --tone-good-bg: #e6f2e2;
+  --tone-good-text: #166534;
+  --tone-good-border: #86c99a;
+  --tone-warn-bg: #f9ebd0;
+  --tone-warn-text: #92400e;
+  --tone-warn-border: #d9a452;
+  --tone-danger-bg: #f8e4e4;
+  --tone-danger-text: #9f1239;
+  --tone-danger-border: #e5989b;
+  --tone-info-bg: #e6eff5;
+  --tone-info-text: #075985;
+  --tone-info-border: #7bb4d4;
+  --tone-purple-bg: #efe8f6;
+  --tone-purple-text: #6b21a8;
+  --tone-purple-border: #bda3dc;
+  color-scheme: light;
+}
+
+html[data-theme="oled"] {
+  --bg: #000000;
+  --surface: #090d16;
+  --surface-muted: #111827;
+  --surface-elevated: #0e1422;
+  --text: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #8a9bb5;
+  --border: #1b2538;
+  --border-strong: #2a3a57;
+  --accent: #38bdf8;
+  --accent-hover: #0ea5e9;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-text: #7dd3fc;
+  --accent-secondary: #60a5fa;
+  --ssr: #fbbf24;
+  --ssr-soft: rgba(251, 191, 36, 0.15);
+  --ssr-text: #fde68a;
+  --sr: #c084fc;
+  --sr-soft: rgba(192, 132, 252, 0.15);
+  --sr-text: #e9d5ff;
+  --cleared: #34d399;
+  --cleared-soft: rgba(52, 211, 153, 0.15);
+  --grid-dot: rgba(56, 189, 248, 0.12);
+  --code-bg: #060911;
+  --code-text: #e6edf3;
+  --inline-code-bg: #172033;
+  --inline-code-text: #93c5fd;
+  --badge-amber-bg: #2e2108;
+  --badge-amber-text: #fcd34d;
+  --badge-emerald-bg: #07291f;
+  --badge-emerald-text: #6ee7b7;
+  --zh-surface: #0e1422;
+  --zh-outline: #223352;
+  --zh-rail: #38bdf8;
+  --zh-text: #f8fafc;
+  --reader-orig-text: #dbe6f5;
+  --cite-bg: rgba(56, 189, 248, 0.14);
+  --cite-text: #7dd3fc;
+  --btn-accent-text: #04101a;
+  --tone-good-bg: rgba(16, 185, 129, 0.16);
+  --tone-good-text: #6ee7b7;
+  --tone-good-border: rgba(16, 185, 129, 0.45);
+  --tone-warn-bg: rgba(251, 191, 36, 0.16);
+  --tone-warn-text: #fde68a;
+  --tone-warn-border: rgba(251, 191, 36, 0.45);
+  --tone-danger-bg: rgba(244, 63, 94, 0.18);
+  --tone-danger-text: #fda4af;
+  --tone-danger-border: rgba(244, 63, 94, 0.45);
+  --tone-info-bg: rgba(56, 189, 248, 0.16);
+  --tone-info-text: #7dd3fc;
+  --tone-info-border: rgba(56, 189, 248, 0.45);
+  --tone-purple-bg: rgba(192, 132, 252, 0.16);
+  --tone-purple-text: #e9d5ff;
+  --tone-purple-border: rgba(192, 132, 252, 0.45);
+  color-scheme: dark;
+}
+
+@keyframes sp-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sp-hud-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-sp-toast {
+  animation: sp-toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-sp-hud {
+  animation: sp-hud-pop 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sp-toast,
+  .animate-sp-hud {
+    animation: none;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: clip;
+    background-color: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Tactical micro-grid canvas backdrop */
+.tac-grid-bg {
+  background-image: radial-gradient(circle, var(--grid-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Chamfered game corner geometry */
+.tac-cut {
+  clip-path: polygon(
+    0 10px,
+    10px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    14px 100%,
+    0 calc(100% - 14px)
+  );
+}
+
+.tac-cut-sm {
+  clip-path: polygon(
+    0 6px,
+    6px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    8px 100%,
+    0 calc(100% - 8px)
+  );
+}
+
+/* Subtle tactical HUD panel gloss (lightweight single-pass paint for smooth 120Hz mobile scroll) */
+.tac-panel {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.tac-glow-accent {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 2px 10px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.tac-glow-ssr {
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.14);
+}
+
+.tac-glow-sr {
+  box-shadow: 0 2px 10px rgba(168, 85, 247, 0.12);
+}
+
+/* CSS containment + offscreen layout/paint skipping for long feeds & isolated reader blocks */
+.cv-paper-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+}
+
+/* WHY: Use contain: layout style (not content-visibility: auto) on reader blocks so scrollbar height
+   stays exact across tall KaTeX/image blocks and offscreen elements remain immediately clickable/scrollable. */
+.cv-reader-block {
+  contain: layout style;
+}
+
+/* Skill tree flowing energy beam animation */
+@keyframes energyFlow {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-energy-flow {
+  stroke-dasharray: 8 8;
+  animation: energyFlow 1.2s linear infinite;
+}
+
+@keyframes pulseAura {
+  0%, 100% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.animate-pulse-aura {
+  animation: pulseAura 2.2s ease-in-out infinite;
+}
+
+@keyframes scanShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.tac-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.09), transparent);
+  animation: scanShimmer 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Reader typography scaling */
+.reader-prose {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.reader-prose[data-font-size="S"] {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.reader-prose[data-font-size="M"] {
+  font-size: 16px;
+  line-height: 1.75;
+}
+.reader-prose[data-font-size="L"] {
+  font-size: 18.5px;
+  line-height: 1.85;
+}
+
+/* Prevent KaTeX display formulas from overflowing mobile viewport */
+.reader-prose .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 0.5rem 0.25rem;
+  margin: 0.9rem 0;
+}
+.reader-prose .katex {
+  font-size: 1.05em;
+}
+.reader-prose .katex-display > .katex {
+  white-space: nowrap;
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

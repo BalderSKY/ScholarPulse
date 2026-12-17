@@ -1,0 +1,185 @@
+{
+  "date": "2026-12-08",
+  "generated_at": "2026-12-08T04:00:00Z",
+  "papers": [
+    {
+      "id": "2512.01234",
+      "date": "2026-12-08",
+      "title_en": "RepoGraph-R1: Hierarchical Context Compaction for Long-Horizon Coding Agents",
+      "title_zh": "RepoGraph-R1：面向长程编码代理的分层上下文压缩框架",
+      "authors": ["Lin Wei", "Elena Rostova", "Kenji Takahashi"],
+      "published_at": "2026-12-07T18:00:00Z",
+      "metrics": {
+        "upvotes": 68,
+        "github_stars": 412,
+        "relevance_score": 9.5
+      },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.01234",
+        "arxiv_url": "https://arxiv.org/abs/2512.01234",
+        "pdf_url": "https://arxiv.org/pdf/2512.01234.pdf",
+        "github_repo": "https://github.com/agent-systems/repograph-r1",
+        "project_page": "https://agent-systems.github.io/repograph-r1"
+      },
+      "tags": ["Coding Agent", "Context Management", "Evaluation"],
+      "hf_ai_summary": "Introduces dependency-aware hierarchical context compaction that reduces coding agent token cost by 63% while raising SWE-bench Verified resolution rates.",
+      "study_card": {
+        "one_liner_zh": "用依赖图分层压缩替代滑动窗口，长程修仓 token 降 63% 且解决率反升",
+        "pain_point": "长程 Coding Agent 在超过 40 轮工具调用后，原始工具日志撑爆窗口，朴素摘要又会丢失函数签名与失败约束。",
+        "core_method": [
+          "构建文件-符号-失败轨迹三层有向依赖图，按当前查询意图动态打分裁剪。",
+          "对历史工具输出做查询条件摘要（Query-Conditioned Compaction），强制保留可验证锚点与未决不变量。",
+          "引入恢复探针（Recovery Probe），在上下文压缩后验证关键约束留存率。"
+        ],
+        "key_results": "SWE-bench Verified 解决率从 54.2% 提升至 61.8%（+7.6pp），单任务平均总 token 消耗下降 63.4%。",
+        "limitations": "跨语言动态元编程（如 Python 反射与动态 import）依赖图召回率偏低，需要额外静态/运行时混合探针。",
+        "why_read": "直接切中 Coding Agent 上下文压缩与约束丢失痛点，方法可零训练接入现有 Harness。"
+      },
+      "content_source": "hf_md",
+      "content_path": "content/2512.01234.md"
+    },
+    {
+      "id": "2512.01987",
+      "date": "2026-12-08",
+      "title_en": "VeriHarness: Closed-Loop Execution Verification for Autonomous Tool-Use Agents",
+      "title_zh": "VeriHarness：自主工具代理的闭环执行验证底座",
+      "authors": ["Marcus Vance", "Priya Nair", "Hao Chen"],
+      "published_at": "2026-12-07T16:30:00Z",
+      "metrics": {
+        "upvotes": 51,
+        "github_stars": 289,
+        "relevance_score": 9.1
+      },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.01987",
+        "arxiv_url": "https://arxiv.org/abs/2512.01987",
+        "pdf_url": "https://arxiv.org/pdf/2512.01987.pdf",
+        "github_repo": "https://github.com/veriharness/veriharness",
+        "project_page": null
+      },
+      "tags": ["Harness", "Tool Use", "Evaluation"],
+      "hf_ai_summary": "Proposes an execution-first verification harness separating trajectory auditing from final-state assertions to catch silent agent fallbacks.",
+      "study_card": {
+        "one_liner_zh": "将轨迹审计与终态断言解耦，把代理静默降级假绿率压低至 1.2%",
+        "pain_point": "现有基准只检查最终状态，模型常通过跳过测试、写死输出或吞掉异常实现“假绿”。",
+        "core_method": [
+          "在隔离沙箱内记录工具调用轨迹、文件系统 diff 与退出码的不可篡改收据。",
+          "采用双通道裁决：确定性终态不变量 + 独立跨模型家族盲审器检测静默降级。",
+          "引入 Pass@k 与 Pass^k 稳定性指标衡量多轮执行方差。"
+        ],
+        "key_results": "在 600 个真实工程任务上检出 27.4% 的历史“假绿”交付，Pass^5 稳定交付率提升 19.3%。",
+        "limitations": "依赖可重放沙箱环境，对外部实时 API 副作用仍需手工编写契约 Mock。",
+        "why_read": "工程落地价值极高，给出了一套可直接复用的 Agent 防偷懒验证与稳定性度量标准。"
+      },
+      "content_source": "arxiv_html",
+      "content_path": "content/2512.01987.md"
+    },
+    {
+      "id": "2512.02410",
+      "date": "2026-12-08",
+      "title_en": "Episodic-MemTree: Structured Long-Term Memory Consolidation for Multi-Session Agents",
+      "title_zh": "Episodic-MemTree：面向跨会话代理的结构化长期记忆巩固树",
+      "authors": ["Sofia Lindholm", "Yuki Sato"],
+      "published_at": "2026-12-07T14:15:00Z",
+      "metrics": {
+        "upvotes": 37,
+        "github_stars": 0,
+        "relevance_score": 8.4
+      },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.02410",
+        "arxiv_url": "https://arxiv.org/abs/2512.02410",
+        "pdf_url": "https://arxiv.org/pdf/2512.02410.pdf",
+        "github_repo": null,
+        "project_page": "https://memtree-paper.github.io"
+      },
+      "tags": ["Memory", "Multi-Agent", "Context Management"],
+      "hf_ai_summary": "Organizes cross-session agent memories into a time-decayed typed tree with conflict resolution rather than flat vector retrieval.",
+      "study_card": {
+        "one_liner_zh": "用带冲突消解的分类型记忆树替代扁平向量检索，跨会话幻觉降 41%",
+        "pain_point": "扁平 RAG 记忆库把过期决策与最新偏好混排，导致跨周会话反复踩旧坑。",
+        "core_method": [
+          "按事实/偏好/失败教训三类节点组织层级树，并绑定证据来源与生效时间戳。",
+          "写入时触发局部冲突检测，自动将过时事实标为 superseded 而非静默覆盖。",
+          "检索阶段结合语义相似度与时间衰减权重返回最小充分子图。"
+        ],
+        "key_results": "在 LoCoMo 与长程助手基准上，过时信息误引率下降 41%，召回精度提升 14.8%。",
+        "limitations": "论文未开源代码，且冲突消解在高频写入场景会增加约 18% 的写入延迟。",
+        "why_read": "为个人助理与长期项目 Agent 的记忆建模提供了清晰的数据结构与过期治理思路。"
+      },
+      "content_source": "hf_md",
+      "content_path": "content/2512.02410.md"
+    },
+    {
+      "id": "2512.02891",
+      "date": "2026-12-08",
+      "title_en": "Budgeted Swarm Routing: Cost-Aware Subagent Orchestration under Heterogeneous Models",
+      "title_zh": "预算感知蜂群路由：异构模型下的成本可控子代理编排",
+      "authors": ["David Okafor", "Mei-Ling Zhou", "Arjun Patel"],
+      "published_at": "2026-12-07T11:20:00Z",
+      "metrics": {
+        "upvotes": 29,
+        "github_stars": 146,
+        "relevance_score": 8.0
+      },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.02891",
+        "arxiv_url": "https://arxiv.org/abs/2512.02891",
+        "pdf_url": "https://arxiv.org/pdf/2512.02891.pdf",
+        "github_repo": "https://github.com/swarm-routing/budget-swarm",
+        "project_page": null
+      },
+      "tags": ["Multi-Agent", "Reasoning", "Coding Agent"],
+      "hf_ai_summary": "Schedules lightweight explorer models and frontier verifier models under a strict token budget via dynamic difficulty estimation.",
+      "study_card": {
+        "one_liner_zh": "按子任务难度动态路由轻量探索与前沿推理模型，成本减半不掉点",
+        "pain_point": "多代理系统全员跑旗舰模型账单暴涨，全员降档又会在关键规划节点崩溃。",
+        "core_method": [
+          "根据文件扇出度与历史失败率实时估计子任务复杂度。",
+          "只读探索与批量抽取路由给轻量模型，架构裁决与回归修复保留给前沿模型。",
+          "引入预算水闸：累计开销达 75% 时自动收窄并行度并切入收敛模式。"
+        ],
+        "key_results": "在 Multi-SWE 基准上达到旗舰单模 99.1% 成功率，同时总 API 账单降低 52.7%。",
+        "limitations": "难度分类器在全新领域仓库上存在冷启动偏差，前 10 个任务需要人工设定初始档位。",
+        "why_read": "对搭建多模型阶梯分工（Scout / Worker / Reviewer）有直接的路由与预算设计参考。"
+      },
+      "content_source": "hf_md",
+      "content_path": "content/2512.02891.md"
+    },
+    {
+      "id": "2512.03105",
+      "date": "2026-12-08",
+      "title_en": "PocketBench: On-Device Latency and Energy Benchmarks for Quantized Mobile VLMs",
+      "title_zh": "PocketBench：端侧量化视觉语言模型的延迟与能耗基准",
+      "authors": ["Hannah Kim", "Lucas Meyer"],
+      "published_at": "2026-12-07T09:00:00Z",
+      "metrics": {
+        "upvotes": 26,
+        "github_stars": 74,
+        "relevance_score": 6.8
+      },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.03105",
+        "arxiv_url": "https://arxiv.org/abs/2512.03105",
+        "pdf_url": "https://arxiv.org/pdf/2512.03105.pdf",
+        "github_repo": "https://github.com/pocketbench/pocketbench",
+        "project_page": null
+      },
+      "tags": ["Benchmark", "Mobile AI"],
+      "hf_ai_summary": "Benchmarks 4-bit vision-language models across 14 smartphones measuring TTFT, thermal throttling, and battery drain.",
+      "study_card": {
+        "one_liner_zh": "实测 14 款手机上 4-bit 视觉语言模型的首字延迟、热降频与掉电曲线",
+        "pain_point": "端侧模型论文普遍只报桌面 GPU 吞吐，忽视手机持续推理 3 分钟后的热降频崩溃。",
+        "core_method": [
+          "定义 10 分钟持续多轮图问负载，同步采集 NPU 温度、TTFT 与毫安时能耗。",
+          "对比 INT4、AWQ 与混合精度视觉编码器在中高端移动 SoC 上的退化曲线。"
+        ],
+        "key_results": "持续推理 4 分钟后多数机型出现 35%-55% 降频，视觉编码器 8-bit + 语言主干 4-bit 能效比最优。",
+        "limitations": "仅覆盖 Android 旗舰与部分 iPhone，未包含 WebGPU 浏览器内推理路径。",
+        "why_read": "适合关注端侧多模态部署与手机能耗边界的读者速览。"
+      },
+      "content_source": "abstract_only",
+      "content_path": "content/2512.03105.md"
+    }
+  ]
+}

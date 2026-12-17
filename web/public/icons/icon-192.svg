@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#06060a"/>
+  <g transform="translate(-10,-9)">
+    <polygon points="74,74 242,122 242,438 74,386" fill="#25f4ee"/>
+    <polygon points="438,74 270,122 270,438 438,386" fill="#25f4ee"/>
+  </g>
+  <g transform="translate(10,9)">
+    <polygon points="74,74 242,122 242,438 74,386" fill="#fe2c55"/>
+    <polygon points="438,74 270,122 270,438 438,386" fill="#fe2c55"/>
+  </g>
+  <polygon points="74,74 242,122 242,438 74,386" fill="#ffffff"/>
+  <polygon points="438,74 270,122 270,438 438,386" fill="#ffffff"/>
+  <polyline points="56,256 164,256 188,224 210,282 244,174 272,338 304,216 330,272 350,256 456,256" fill="none" stroke="#06060a" stroke-width="50" stroke-linecap="butt" stroke-linejoin="miter"/>
+  <polyline points="56,250 164,250 188,218 210,276 244,168 272,332 304,210 330,266 350,250 456,250" fill="none" stroke="#25f4ee" stroke-width="14" stroke-linecap="butt" stroke-linejoin="miter"/>
+  <polyline points="56,262 164,262 188,230 210,288 244,180 272,344 304,222 330,278 350,262 456,262" fill="none" stroke="#fe2c55" stroke-width="14" stroke-linecap="butt" stroke-linejoin="miter"/>
+  <polyline points="56,256 164,256 188,224 210,282 244,174 272,338 304,216 330,272 350,256 456,256" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="butt" stroke-linejoin="miter"/>
+</svg>

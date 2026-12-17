@@ -1,0 +1,106 @@
+{
+  "updated_at": "2026-12-08T04:00:00Z",
+  "available_dates": ["2026-12-08"],
+  "recent_papers": [
+    {
+      "id": "2512.01234",
+      "date": "2026-12-08",
+      "title_en": "RepoGraph-R1: Hierarchical Context Compaction for Long-Horizon Coding Agents",
+      "title_zh": "RepoGraph-R1：面向长程编码代理的分层上下文压缩框架",
+      "authors": ["Lin Wei", "Elena Rostova", "Kenji Takahashi"],
+      "published_at": "2026-12-07T18:00:00Z",
+      "metrics": { "upvotes": 68, "github_stars": 412, "relevance_score": 9.5 },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.01234",
+        "arxiv_url": "https://arxiv.org/abs/2512.01234",
+        "pdf_url": "https://arxiv.org/pdf/2512.01234.pdf",
+        "github_repo": "https://github.com/agent-systems/repograph-r1",
+        "project_page": "https://agent-systems.github.io/repograph-r1"
+      },
+      "tags": ["Coding Agent", "Context Management", "Evaluation"],
+      "one_liner_zh": "用依赖图分层压缩替代滑动窗口，长程修仓 token 降 63% 且解决率反升",
+      "content_source": "hf_md",
+      "content_path": "content/2512.01234.md"
+    },
+    {
+      "id": "2512.01987",
+      "date": "2026-12-08",
+      "title_en": "VeriHarness: Closed-Loop Execution Verification for Autonomous Tool-Use Agents",
+      "title_zh": "VeriHarness：自主工具代理的闭环执行验证底座",
+      "authors": ["Marcus Vance", "Priya Nair", "Hao Chen"],
+      "published_at": "2026-12-07T16:30:00Z",
+      "metrics": { "upvotes": 51, "github_stars": 289, "relevance_score": 9.1 },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.01987",
+        "arxiv_url": "https://arxiv.org/abs/2512.01987",
+        "pdf_url": "https://arxiv.org/pdf/2512.01987.pdf",
+        "github_repo": "https://github.com/veriharness/veriharness",
+        "project_page": null
+      },
+      "tags": ["Harness", "Tool Use", "Evaluation"],
+      "one_liner_zh": "将轨迹审计与终态断言解耦，把代理静默降级假绿率压低至 1.2%",
+      "content_source": "arxiv_html",
+      "content_path": "content/2512.01987.md"
+    },
+    {
+      "id": "2512.02410",
+      "date": "2026-12-08",
+      "title_en": "Episodic-MemTree: Structured Long-Term Memory Consolidation for Multi-Session Agents",
+      "title_zh": "Episodic-MemTree：面向跨会话代理的结构化长期记忆巩固树",
+      "authors": ["Sofia Lindholm", "Yuki Sato"],
+      "published_at": "2026-12-07T14:15:00Z",
+      "metrics": { "upvotes": 37, "github_stars": 0, "relevance_score": 8.4 },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.02410",
+        "arxiv_url": "https://arxiv.org/abs/2512.02410",
+        "pdf_url": "https://arxiv.org/pdf/2512.02410.pdf",
+        "github_repo": null,
+        "project_page": "https://memtree-paper.github.io"
+      },
+      "tags": ["Memory", "Multi-Agent", "Context Management"],
+      "one_liner_zh": "用带冲突消解的分类型记忆树替代扁平向量检索，跨会话幻觉降 41%",
+      "content_source": "hf_md",
+      "content_path": "content/2512.02410.md"
+    },
+    {
+      "id": "2512.02891",
+      "date": "2026-12-08",
+      "title_en": "Budgeted Swarm Routing: Cost-Aware Subagent Orchestration under Heterogeneous Models",
+      "title_zh": "预算感知蜂群路由：异构模型下的成本可控子代理编排",
+      "authors": ["David Okafor", "Mei-Ling Zhou", "Arjun Patel"],
+      "published_at": "2026-12-07T11:20:00Z",
+      "metrics": { "upvotes": 29, "github_stars": 146, "relevance_score": 8.0 },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.02891",
+        "arxiv_url": "https://arxiv.org/abs/2512.02891",
+        "pdf_url": "https://arxiv.org/pdf/2512.02891.pdf",
+        "github_repo": "https://github.com/swarm-routing/budget-swarm",
+        "project_page": null
+      },
+      "tags": ["Multi-Agent", "Reasoning", "Coding Agent"],
+      "one_liner_zh": "按子任务难度动态路由轻量探索与前沿推理模型，成本减半不掉点",
+      "content_source": "hf_md",
+      "content_path": "content/2512.02891.md"
+    },
+    {
+      "id": "2512.03105",
+      "date": "2026-12-08",
+      "title_en": "PocketBench: On-Device Latency and Energy Benchmarks for Quantized Mobile VLMs",
+      "title_zh": "PocketBench：端侧量化视觉语言模型的延迟与能耗基准",
+      "authors": ["Hannah Kim", "Lucas Meyer"],
+      "published_at": "2026-12-07T09:00:00Z",
+      "metrics": { "upvotes": 26, "github_stars": 74, "relevance_score": 6.8 },
+      "links": {
+        "hf_url": "https://huggingface.co/papers/2512.03105",
+        "arxiv_url": "https://arxiv.org/abs/2512.03105",
+        "pdf_url": "https://arxiv.org/pdf/2512.03105.pdf",
+        "github_repo": "https://github.com/pocketbench/pocketbench",
+        "project_page": null
+      },
+      "tags": ["Benchmark", "Mobile AI"],
+      "one_liner_zh": "实测 14 款手机上 4-bit 视觉语言模型的首字延迟、热降频与掉电曲线",
+      "content_source": "abstract_only",
+      "content_path": "content/2512.03105.md"
+    }
+  ]
+}

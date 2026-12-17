@@ -1,0 +1,161 @@
+# Multi-Source AI Intelligence Pipeline & Algorithmic Weighting Configuration
+# Plug in any new RSS/Atom feed, arXiv category, or GitHub query without modifying code.
+
+sources:
+  hf_daily:
+    enabled: true
+    label: "HuggingFace"
+    limit: 60
+    authority_score: 8.5
+
+  arxiv_api:
+    enabled: true
+    label: "arXiv"
+    categories:
+      - "cs.AI"
+      - "cs.CL"
+      - "cs.LG"
+      - "cs.SE"
+      - "cs.CV"
+    max_results: 40
+    authority_score: 7.5
+
+  github_trending:
+    enabled: true
+    label: "GitHub"
+    queries:
+      - "topic:ai-agent stars:>=30"
+      - "llm agent OR coding agent stars:>=40"
+      - "mcp server OR multi-agent stars:>=30"
+    lookback_days: 14
+    max_results: 25
+    authority_score: 8.2
+
+  hacker_news:
+    enabled: true
+    label: "Hacker News"
+    min_points: 45
+    max_results: 30
+    keywords:
+      - "llm"
+      - "agent"
+      - "arxiv"
+      - "ai"
+      - "transformer"
+      - "model"
+      - "claude"
+      - "openai"
+      - "gemini"
+      - "deepmind"
+      - "deepseek"
+      - "qwen"
+      - "reasoning"
+      - "benchmark"
+      - "diffusion"
+      - "robotics"
+      - "gpu"
+      - "inference"
+    authority_score: 8.0
+
+  rss_feeds:
+    - id: "openai"
+      name: "OpenAI News"
+      url: "https://openai.com/news/rss.xml"
+      item_type: "blog"
+      authority_score: 9.6
+      max_items: 8
+    - id: "deepmind"
+      name: "Google DeepMind"
+      url: "https://deepmind.google/blog/rss.xml"
+      item_type: "blog"
+      authority_score: 9.6
+      max_items: 8
+    - id: "hfblog"
+      name: "Hugging Face Blog"
+      url: "https://huggingface.co/blog/feed.xml"
+      item_type: "blog"
+      authority_score: 9.0
+      max_items: 8
+    - id: "simonw"
+      name: "Simon Willison"
+      url: "https://simonwillison.net/atom/everything/"
+      item_type: "blog"
+      authority_score: 8.8
+      max_items: 8
+    # Add any custom RSS/Atom feed below:
+    # - id: "myfeed"
+    #   name: "My Custom Feed"
+    #   url: "https://example.com/rss.xml"
+    #   item_type: "blog"
+    #   authority_score: 8.0
+    #   max_items: 6
+
+ranking:
+  # Stage 1 multi-factor weights (normalized automatically)
+  weights:
+    resonance: 0.24
+    popularity: 0.24
+    topic_match: 0.26
+    freshness: 0.12
+    authority: 0.14
+
+  freshness_half_life_hours: 36
+
+  # Stage 2 LLM semantic reranker (3B) — automatically falls back to Stage 1 without LLM_API_KEY
+  llm_rerank_top_k: 30
+  llm_blend_alpha: 0.45
+  max_daily_items: 45
+
+  # Weighted interest profile (used by both Stage 1 keyword scoring and Stage 2 LLM reranking)
+  interest_topics:
+    - keyword: "coding agent"
+      label: "Coding Agent"
+      weight: 3.0
+    - keyword: "context engineering"
+      label: "Context Engineering"
+      weight: 2.8
+    - keyword: "context management"
+      label: "Context Management"
+      weight: 2.6
+    - keyword: "multi-agent"
+      label: "Multi-Agent"
+      weight: 2.6
+    - keyword: "tool use"
+      label: "Tool Use"
+      weight: 2.4
+    - keyword: "memory"
+      label: "Memory"
+      weight: 2.4
+    - keyword: "harness"
+      label: "Harness"
+      weight: 2.4
+    - keyword: "agent"
+      label: "AI Agent"
+      weight: 2.2
+    - keyword: "reasoning"
+      label: "Reasoning"
+      weight: 2.0
+    - keyword: "benchmark"
+      label: "Benchmark"
+      weight: 1.8
+    - keyword: "mcp"
+      label: "MCP"
+      weight: 2.2
+    - keyword: "robotics"
+      label: "Robotics"
+      weight: 1.8
+    - keyword: "vla"
+      label: "VLA"
+      weight: 1.8
+    - keyword: "inference"
+      label: "Inference"
+      weight: 1.8
+    - keyword: "distillation"
+      label: "Distillation"
+      weight: 1.6
+    - keyword: "multimodal"
+      label: "Multimodal"
+      weight: 1.6
+    - keyword: "world model"
+      label: "World Model"
+      weight: 1.8

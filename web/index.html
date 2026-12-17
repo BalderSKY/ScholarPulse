@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#f4f7fb" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta
+      name="description"
+      content="ScholarPulse — 多学科科研情报流式精读、知识树与内置 AI Agent 工作台"
+    />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <title>ScholarPulse · 科研情报精读</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('paperpulse_theme');
+          var migrated = localStorage.getItem('scholarpulse_theme_migrated_light_v1');
+          if (!migrated && saved === 'tactical') {
+            document.documentElement.dataset.theme = 'light';
+          } else if (saved === 'tactical' || saved === 'light' || saved === 'sepia' || saved === 'oled') {
+            document.documentElement.dataset.theme = saved;
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

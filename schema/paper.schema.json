@@ -1,0 +1,374 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harbor.mobile/schemas/hf-paper-pulse/paper.schema.json",
+  "title": "HF PaperPulse Data Contract",
+  "description": "Shared static data contract between Python pipeline and Mobile-First PWA frontend.",
+  "$defs": {
+    "StudyCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "one_liner_zh",
+        "pain_point",
+        "core_method",
+        "key_results",
+        "limitations",
+        "why_read"
+      ],
+      "properties": {
+        "one_liner_zh": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pain_point": { "type": "string", "minLength": 1 },
+        "core_method": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "maxItems": 5
+        },
+        "key_results": { "type": "string", "minLength": 1 },
+        "limitations": { "type": "string", "minLength": 1 },
+        "why_read": { "type": "string", "minLength": 1 }
+      }
+    },
+    "PaperMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["upvotes", "github_stars", "relevance_score"],
+      "properties": {
+        "upvotes": { "type": "integer", "minimum": 0 },
+        "github_stars": { "type": "integer", "minimum": 0 },
+        "relevance_score": { "type": "number", "minimum": 0, "maximum": 10 },
+        "hn_points": { "type": "integer", "minimum": 0 },
+        "comments": { "type": "integer", "minimum": 0 },
+        "source_count": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "ScoreBreakdown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "resonance", "popularity", "topic_match", "freshness", "authority"],
+      "properties": {
+        "total": { "type": "number", "minimum": 0, "maximum": 10 },
+        "resonance": { "type": "number", "minimum": 0, "maximum": 10 },
+        "popularity": { "type": "number", "minimum": 0, "maximum": 10 },
+        "topic_match": { "type": "number", "minimum": 0, "maximum": 10 },
+        "freshness": { "type": "number", "minimum": 0, "maximum": 10 },
+        "authority": { "type": "number", "minimum": 0, "maximum": 10 },
+        "llm_score": { "type": ["number", "null"], "minimum": 0, "maximum": 10 },
+        "why_recommended": { "type": ["string", "null"] }
+      }
+    },
+    "PaperLinks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hf_url", "arxiv_url", "pdf_url", "github_repo", "project_page"],
+      "properties": {
+        "hf_url": { "type": ["string", "null"] },
+        "arxiv_url": { "type": ["string", "null"] },
+        "pdf_url": { "type": ["string", "null"] },
+        "github_repo": { "type": ["string", "null"] },
+        "project_page": { "type": ["string", "null"] },
+        "primary_url": { "type": ["string", "null"] },
+        "discussion_url": { "type": ["string", "null"] }
+      }
+    },
+    "BiomedicalIdentifiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pmid": { "type": ["string", "null"] },
+        "pmcid": { "type": ["string", "null"] },
+        "doi": { "type": ["string", "null"] }
+      }
+    },
+    "ClinicalPico": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["population", "intervention", "comparator", "outcome"],
+      "properties": {
+        "population": { "type": "string", "minLength": 1 },
+        "intervention": { "type": "string", "minLength": 1 },
+        "comparator": { "type": "string", "minLength": 1 },
+        "outcome": { "type": "string", "minLength": 1 }
+      }
+    },
+    "ClinicalEvidenceCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "study_design",
+        "evidence_level",
+        "sample_size",
+        "primary_endpoint",
+        "pico",
+        "clinical_takeaway",
+        "card_variant"
+      ],
+      "properties": {
+        "study_design": {
+          "type": "string",
+          "enum": [
+            "rct",
+            "meta_analysis",
+            "guideline",
+            "cohort",
+            "case_control",
+            "case_report",
+            "basic_science",
+            "preprint",
+            "review",
+            "other"
+          ]
+        },
+        "evidence_level": {
+          "type": "string",
+          "enum": ["I", "II", "III", "IV", "V", "basic", "preprint"]
+        },
+        "sample_size": { "type": ["string", "null"] },
+        "primary_endpoint": { "type": ["string", "null"] },
+        "pico": { "$ref": "#/$defs/ClinicalPico" },
+        "clinical_takeaway": { "type": "string", "minLength": 1 },
+        "card_variant": { "type": "string", "enum": ["clinical", "basic_science"] }
+      }
+    },
+    "RepoIntelCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["full_name", "stars", "forks", "category"],
+      "properties": {
+        "full_name": { "type": "string", "minLength": 1 },
+        "language": { "type": ["string", "null"] },
+        "license": { "type": ["string", "null"] },
+        "stars": { "type": "integer", "minimum": 0 },
+        "forks": { "type": "integer", "minimum": 0 },
+        "stars_delta": { "type": ["integer", "null"], "minimum": 0 },
+        "delta_window": { "type": ["string", "null"], "enum": ["daily", "weekly", "monthly", null] },
+        "category": {
+          "type": "string",
+          "enum": ["math_formal", "paper_code", "ai_system", "devtools", "science", "general"]
+        },
+        "homepage": { "type": ["string", "null"] },
+        "arxiv_url": { "type": ["string", "null"] },
+        "paper_url": { "type": ["string", "null"] },
+        "has_lean_blueprint": { "type": "boolean" },
+        "topics": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "PaperItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "date",
+        "title_en",
+        "title_zh",
+        "authors",
+        "published_at",
+        "metrics",
+        "links",
+        "tags",
+        "hf_ai_summary",
+        "study_card",
+        "content_source",
+        "content_path"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^([0-9]{4}\\.[0-9]{4,5}(v[0-9]+)?|(?:gh|hn|rss|arxiv|s2|pmid|pmc|medrxiv|biorxiv|doi)-[a-z0-9][a-z0-9._-]{2,80})$" },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "discipline": { "type": "string", "enum": ["ai-cs", "medicine", "github-radar"] },
+        "item_type": { "type": "string", "enum": ["paper", "repo", "blog", "discussion"] },
+        "sources": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "source_label": { "type": "string", "minLength": 1 },
+        "journal": { "type": ["string", "null"] },
+        "open_access": { "type": "boolean" },
+        "identifiers": { "$ref": "#/$defs/BiomedicalIdentifiers" },
+        "mesh_terms": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "clinical_card": {
+          "anyOf": [
+            { "$ref": "#/$defs/ClinicalEvidenceCard" },
+            { "type": "null" }
+          ]
+        },
+        "repo_card": {
+          "anyOf": [
+            { "$ref": "#/$defs/RepoIntelCard" },
+            { "type": "null" }
+          ]
+        },
+        "score_breakdown": { "$ref": "#/$defs/ScoreBreakdown" },
+        "title_en": { "type": "string", "minLength": 1 },
+        "title_zh": { "type": "string", "minLength": 1 },
+        "authors": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "published_at": { "type": ["string", "null"] },
+        "metrics": { "$ref": "#/$defs/PaperMetrics" },
+        "links": { "$ref": "#/$defs/PaperLinks" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "hf_ai_summary": { "type": ["string", "null"] },
+        "study_card": { "$ref": "#/$defs/StudyCard" },
+        "content_source": {
+          "type": "string",
+          "enum": [
+            "hf_md",
+            "arxiv_html",
+            "ar5iv_html",
+            "arxiv_tex",
+            "pdf_extracted",
+            "abstract_only",
+            "github_readme",
+            "web_article",
+            "rss_summary",
+            "pmc_oa_fulltext",
+            "pubmed_abstract"
+          ]
+        },
+        "content_path": {
+          "type": "string",
+          "pattern": "^content/[a-zA-Z0-9._-]+\\.md$"
+        },
+        "enrichment_source": {
+          "type": "string",
+          "enum": ["llm", "fallback"]
+        }
+      }
+    },
+    "IndexPaperSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "date",
+        "title_en",
+        "title_zh",
+        "authors",
+        "published_at",
+        "metrics",
+        "links",
+        "tags",
+        "one_liner_zh",
+        "content_source",
+        "content_path"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^([0-9]{4}\\.[0-9]{4,5}(v[0-9]+)?|(?:gh|hn|rss|arxiv|s2|pmid|pmc|medrxiv|biorxiv|doi)-[a-z0-9][a-z0-9._-]{2,80})$" },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "discipline": { "type": "string", "enum": ["ai-cs", "medicine", "github-radar"] },
+        "item_type": { "type": "string", "enum": ["paper", "repo", "blog", "discussion"] },
+        "sources": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "source_label": { "type": "string", "minLength": 1 },
+        "journal": { "type": ["string", "null"] },
+        "open_access": { "type": "boolean" },
+        "identifiers": { "$ref": "#/$defs/BiomedicalIdentifiers" },
+        "mesh_terms": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "clinical_card": {
+          "anyOf": [
+            { "$ref": "#/$defs/ClinicalEvidenceCard" },
+            { "type": "null" }
+          ]
+        },
+        "repo_card": {
+          "anyOf": [
+            { "$ref": "#/$defs/RepoIntelCard" },
+            { "type": "null" }
+          ]
+        },
+        "score_breakdown": { "$ref": "#/$defs/ScoreBreakdown" },
+        "title_en": { "type": "string", "minLength": 1 },
+        "title_zh": { "type": "string", "minLength": 1 },
+        "authors": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "published_at": { "type": ["string", "null"] },
+        "metrics": { "$ref": "#/$defs/PaperMetrics" },
+        "links": { "$ref": "#/$defs/PaperLinks" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "one_liner_zh": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "content_source": {
+          "type": "string",
+          "enum": [
+            "hf_md",
+            "arxiv_html",
+            "ar5iv_html",
+            "arxiv_tex",
+            "pdf_extracted",
+            "abstract_only",
+            "github_readme",
+            "web_article",
+            "rss_summary",
+            "pmc_oa_fulltext",
+            "pubmed_abstract"
+          ]
+        },
+        "content_path": {
+          "type": "string",
+          "pattern": "^content/[a-zA-Z0-9._-]+\\.md$"
+        },
+        "enrichment_source": {
+          "type": "string",
+          "enum": ["llm", "fallback"]
+        }
+      }
+    },
+    "DailyBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "generated_at", "papers"],
+      "properties": {
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "generated_at": { "type": "string", "minLength": 1 },
+        "papers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PaperItem" }
+        }
+      }
+    },
+    "IndexManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["updated_at", "available_dates", "recent_papers"],
+      "properties": {
+        "updated_at": { "type": "string", "minLength": 1 },
+        "available_dates": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        },
+        "recent_papers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/IndexPaperSummary" }
+        },
+        "papers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PaperItem" }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/DailyBundle" },
+    { "$ref": "#/$defs/IndexManifest" },
+    { "$ref": "#/$defs/PaperItem" }
+  ]
+}

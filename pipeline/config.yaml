@@ -1,0 +1,58 @@
+# HF PaperPulse Multi-Source Pipeline Configuration
+
+# Enable multi-source connectors via CLI `--multi-source` (default in GitHub Actions) or toggle below
+multi_source: false
+sources_config: "sources.yaml"
+
+filter:
+  keywords:
+    - "agent"
+    - "coding agent"
+    - "multi-agent"
+    - "tool use"
+    - "memory"
+    - "context engineering"
+    - "context management"
+    - "reasoning"
+    - "benchmark"
+    - "harness"
+  min_upvotes: 25
+  min_github_stars: 100
+
+index_window_days: 60
+
+llm:
+  base_url_env: "LLM_BASE_URL"
+  api_key_env: "LLM_API_KEY"
+  model_env: "LLM_MODEL"
+  default_model: "gpt-4o-mini"
+  max_retries: 3
+  timeout_seconds: 60
+
+notifications:
+  min_push_score: 7.2
+  max_individual_pushes: 3
+  pwa_base_url: "https://example.github.io/hf-paper-pulse"
+  # Channels automatically fire only when their corresponding Secret URL env var is set
+  ntfy:
+    enabled: true
+    url_env: "NTFY_URL"
+    token_env: "NTFY_TOKEN"
+  feishu:
+    enabled: true
+    url_env: "FEISHU_WEBHOOK_URL"
+    secret_env: "FEISHU_SECRET"
+  dingtalk:
+    enabled: true
+    url_env: "DINGTALK_WEBHOOK_URL"
+    secret_env: "DINGTALK_SECRET"
+  wecom:
+    enabled: true
+    url_env: "WECOM_WEBHOOK_URL"
+  bark:
+    enabled: true
+    url_env: "BARK_URL"
+  webhook:
+    enabled: true
+    url_env: "WEBHOOK_URL"
+    secret_env: "WEBHOOK_SECRET"
