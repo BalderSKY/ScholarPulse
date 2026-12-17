@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="114" viewBox="0 0 1200 114" role="img" aria-labelledby="title desc">
+  <title id="title">02 Full-Text Ingestion and Local-First Architecture</title>
+  <desc id="desc">Section header introducing how ScholarPulse ingests open-access papers, translates them, and runs local-first AI tools.</desc>
+  <rect width="1200" height="114" rx="18" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="6" height="114" rx="3" fill="#10B981"/>
+  <g transform="translate(36 22)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <text x="0" y="20" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="800" fill="#059669" letter-spacing="1.2">02 · HOW IT WORKS</text>
+    <text x="0" y="64" font-size="36" font-weight="800" fill="#0F172A">Paste any link or PDF — get bilingual full text on-device.</text>
+  </g>
+</svg>

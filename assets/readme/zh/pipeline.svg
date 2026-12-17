@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="350" viewBox="0 0 1200 350" role="img" aria-labelledby="title desc">
+  <title id="title">ScholarPulse 全文解析、双语翻译与本地 AI 流水线</title>
+  <desc id="desc">四阶段架构图，展示多源输入、5级纯TS全文提取、端侧 IndexedDB 与译文引擎以及隔离空间和 Agent 产出。</desc>
+  <rect width="1200" height="350" rx="22" fill="#0B1220" stroke="#1E293B" stroke-width="2"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif">
+    <!-- Stage 1 -->
+    <g transform="translate(34 38)">
+      <rect width="248" height="274" rx="16" fill="#132036" stroke="#243552" stroke-width="1.5"/>
+      <rect width="248" height="5" rx="2.5" fill="#0EA5E9"/>
+      <text x="20" y="40" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="800" fill="#38BDF8">01 · 多源入口</text>
+      <text x="20" y="72" font-size="22" font-weight="800" fill="#F8FAFC">任意学术输入</text>
+      <g transform="translate(20 96)" font-size="18" fill="#CBD5E1">
+        <text x="0" y="24">• arXiv / HF / OpenReview</text>
+        <text x="0" y="58">• DOI / PubMed / PMC</text>
+        <text x="0" y="92">• GitHub 仓库与 RSS</text>
+        <text x="0" y="126">• 本地 PDF / TeX / MD</text>
+      </g>
+      <text x="20" y="254" font-size="15" fill="#64748B">自动识别 ID 与开放全文镜像</text>
+    </g>
+
+    <path d="M 288 175 L 316 175" stroke="#38BDF8" stroke-width="2.5"/>
+    <path d="M 309 167 L 319 175 L 309 183" fill="none" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Stage 2 -->
+    <g transform="translate(326 38)">
+      <rect width="256" height="274" rx="16" fill="#132036" stroke="#243552" stroke-width="1.5"/>
+      <rect width="256" height="5" rx="2.5" fill="#10B981"/>
+      <text x="20" y="40" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="800" fill="#34D399">02 · 纯 TS 解析</text>
+      <text x="20" y="72" font-size="22" font-weight="800" fill="#F8FAFC">5 级全文提取</text>
+      <g transform="translate(20 96)" font-size="18" fill="#CBD5E1">
+        <text x="0" y="24">1. HF 与 arXiv HTML</text>
+        <text x="0" y="58">2. arXiv .tar.gz TeX</text>
+        <text x="0" y="92">3. Europe PMC JATS</text>
+        <text x="0" y="126">4. 原生 PDF + CMap</text>
+      </g>
+      <text x="20" y="254" font-size="15" fill="#64748B">Android 代理防 SSRF 与 GZIP</text>
+    </g>
+
+    <path d="M 588 175 L 616 175" stroke="#10B981" stroke-width="2.5"/>
+    <path d="M 609 167 L 619 175 L 609 183" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Stage 3 -->
+    <g transform="translate(626 38)">
+      <rect width="256" height="274" rx="16" fill="#132036" stroke="#243552" stroke-width="1.5"/>
+      <rect width="256" height="5" rx="2.5" fill="#F59E0B"/>
+      <text x="20" y="40" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="800" fill="#FBBF24">03 · 端侧内核</text>
+      <text x="20" y="72" font-size="22" font-weight="800" fill="#F8FAFC">离线缓存与翻译</text>
+      <g transform="translate(20 96)" font-size="18" fill="#CBD5E1">
+        <text x="0" y="24">• IndexedDB v7 持久化</text>
+        <text x="0" y="58">• DeepL / 免Key / BYOK</text>
+        <text x="0" y="92">• KaTeX 公式与代码保护</text>
+        <text x="0" y="126">• 译文乱码自动清洗</text>
+      </g>
+      <text x="20" y="254" font-size="15" fill="#64748B">全部 API 密钥仅留存本机</text>
+    </g>
+
+    <path d="M 888 175 L 916 175" stroke="#F59E0B" stroke-width="2.5"/>
+    <path d="M 909 167 L 919 175 L 909 183" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Stage 4 -->
+    <g transform="translate(926 38)">
+      <rect width="240" height="274" rx="16" fill="#132036" stroke="#243552" stroke-width="1.5"/>
+      <rect width="240" height="5" rx="2.5" fill="#8B5CF6"/>
+      <text x="20" y="40" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="800" fill="#A78BFA">04 · 科研产出</text>
+      <text x="20" y="72" font-size="22" font-weight="800" fill="#F8FAFC">隔离空间与 Agent</text>
+      <g transform="translate(20 96)" font-size="18" fill="#CBD5E1">
+        <text x="0" y="24">• 3 大学科隔离空间</text>
+        <text x="0" y="58">• 前置技能树与导图</text>
+        <text x="0" y="92">• 19 项技能气泡板</text>
+        <text x="0" y="126">• 笔记导出 + 每日推送</text>
+      </g>
+      <text x="20" y="254" font-size="15" fill="#64748B">备份导出默认自动脱敏</text>
+    </g>
+  </g>
+</svg>

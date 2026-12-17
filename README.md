@@ -1,87 +1,84 @@
-# ScholarPulse
+<p align="right">
+  <strong>English</strong> · <a href="./README_ZH.md">简体中文</a> · <a href="https://baldersky.github.io/ScholarPulse/">Live Web PWA</a> · <a href="https://github.com/BalderSKY/ScholarPulse/releases/latest">Android APK</a>
+</p>
 
-**Local-First Multi-Discipline Research Intelligence, Bilingual Full-Text Reader, Prerequisite Knowledge Tree & AI Agent Workspace (PWA + Android APK)**
+<p align="center">
+  <img src="./assets/readme/en/hero.svg" width="100%" alt="ScholarPulse: local-first multi-discipline research workspace with Android APK, Web PWA, EN/ZH bilingual UI, rarity-scored paper feed, bilingual KaTeX reader, prerequisite tree, and 19-skill AI Agent.">
+</p>
 
-[English](README.md) · [简体中文](README_ZH.md) · [Live Web Preview](https://baldersky.github.io/ScholarPulse/) · [Download Android APK](https://github.com/BalderSKY/ScholarPulse/releases/latest)
+ScholarPulse turns daily **arXiv**, **PubMed**, and **GitHub** streams into a calm, offline-first reading workspace on Android and Web — with zero cloud accounts, on-device PDF/TeX full-text extraction, bilingual KaTeX reading, prerequisite knowledge trees, and a bring-your-own-key AI Agent.
 
 ---
 
-## Why ScholarPulse?
+<p align="center">
+  <img src="./assets/readme/en/section-screens.svg" width="100%" alt="01 Live mobile screens: four research workflows built for one-hand reading.">
+</p>
 
-Modern researchers drown in daily arXiv preprints, top journals, clinical trials, and GitHub releases — yet most readers require cloud accounts, choke on PDF/LaTeX equations on mobile, or trap notes in proprietary silos.
+<p align="center">
+  <img src="./assets/readme/showcase-en.png" width="100%" alt="Four live mobile screenshots of ScholarPulse: multi-discipline paper feed with rarity rails, bilingual KaTeX reader with display translation popover, interactive prerequisite knowledge tree DAG, and floating AI Agent with long-press game-style skill bubble board.">
+</p>
 
-**ScholarPulse** runs 100% local-first in your browser or Android WebView shell (IndexedDB v7), with zero account lock-in, full offline support, and bring-your-own-key (or keyless local gateway) AI superpowers.
+| What you see | What it lets you do |
+| --- | --- |
+| **Multi-Discipline Feed** | Switch isolated spaces (**AI / CS**, **Biomedical & Clinical**, **GitHub OSS Radar**, or custom), tune 5-factor ranking weights, mute noisy topics in one tap, and sync live updates. |
+| **Bilingual KaTeX Reader** | Toggle **Original / Bilingual / Chinese** from the header or bottom **Display** popover, switch engines (**Free NMT**, **DeepL**, or **BYOK LLM**), and keep formulas & code intact. |
+| **Prerequisite Knowledge Tree** | Reverse-engineer any paper or topic into a multi-depth prerequisite DAG, verify foundational papers, track mastery progress, and export SVG or Markdown outlines. |
+| **AI Agent & Skill Bubble Board** | Drag between floating orb, half-screen, and fullscreen; **long-press Send** to cast 19 skills (mindmaps, flowcharts, charts, SVG canvases, web image search, local search, UI control). |
 
-## Key Features
+---
 
-- **Isolated Multi-Discipline Workspaces**: Out-of-the-box spaces for **AI / CS Research**, **Biomedical & Clinical (EBM/PICO)**, and **GitHub OSS Radar**, plus unlimited custom spaces with completely isolated sources, topics, notes, and Agent permissions.
-- **Smart Full-Text Ingestion & Pure-TS PDF/TeX Parser**: Paste any URL, DOI, arXiv ID, PMID, PMCID, or GitHub repo — or import local `.pdf` / `.md` / `.tex` / `.txt` / `.html` files. Automatically discovers open-access full text (HF Markdown, arXiv HTML/ar5iv, arXiv TeX source, Europe PMC JATS XML, and native PDF extraction with ToUnicode CMap & Form XObject support).
-- **Viewport-Aware Bilingual Reader & KaTeX Math**: Switch between **Original / Bilingual / Chinese** right from the reader bar or the bottom Display popover. Supports keyless Google NMT + MyMemory failover, DeepL (`:fx` free tier supported with XML math/code protection), or BYOK LLM translation — with built-in mojibake & quota-banner sanitization.
-- **Built-in AI Research Agent & Skill Bubble Board**:
-  - Bottom-anchored draggable chat sheet (half-screen / fullscreen / floating orb) with IME-safe input and Android Back-key handling.
-  - Long-press the Send button to open the game-style **Skill Bubble Board** (19 capabilities across 10 declarative UI views: mindmaps, flowcharts, charts, safe SVG canvases, web image crawling, local search, feed & theme control).
-  - Works with any OpenAI-compatible API (OpenAI, DeepSeek, Claude, Gemini, OpenRouter, or keyless local gateways like Ollama / LM Studio / Magpie).
-- **AI Prerequisite Knowledge Tree**: Reverse-engineer any paper or topic into an interactive multi-depth prerequisite DAG with Semantic Scholar verification, mastery tracking, streaming explanations, and SVG/Markdown export.
-- **Bilingual UI (English / 简体中文)**: Switch between English and Chinese instantly in **Settings → Language** or from the left command drawer footer — persisted locally and synced to the AI Assistant's default reply language.
-- **4 Reading Themes & Daily Push Briefings**: Light, Tactical Dark, Sepia, and OLED Pure Black themes; local Android daily alarm briefings + optional ntfy, Bark, Feishu, DingTalk, WeCom, or custom webhook channels. All API keys stay strictly on-device and are redacted by default on JSON backup export.
+<p align="center">
+  <img src="./assets/readme/en/section-pipeline.svg" width="100%" alt="02 How it works: paste any link or PDF to get bilingual full text on-device.">
+</p>
 
-## Quick Start
+<p align="center">
+  <img src="./assets/readme/en/pipeline.svg" width="100%" alt="Four-stage ScholarPulse pipeline: academic URLs, DOIs, PMIDs, GitHub repos, and local PDFs pass through 5-tier pure TypeScript full-text extraction into local IndexedDB v7 storage, bilingual NMT/DeepL/BYOK translation, isolated workspaces, prerequisite trees, and a 19-skill AI Agent.">
+</p>
 
-### 1. Download Android APK (Recommended on Mobile)
+- **Paste almost anything**: arXiv links or IDs, DOIs, PubMed PMIDs / PMCIDs, OpenReview URLs, GitHub repositories, or local `.pdf` / `.tex` / `.md` / `.txt` / `.html` files.
+- **Open-access discovery first**: automatically probes HF Markdown, arXiv HTML/ar5iv, arXiv `.tar.gz` LaTeX source, Europe PMC JATS XML, and native PDF extraction (with ToUnicode CMap & Form XObject support).
+- **Clean translations, zero mojibake**: built-in keyless neural translation (Google NMT + MyMemory failover), optional DeepL (`:fx` free tier supported), or any OpenAI-compatible model — with UTF-8 / GZIP hardening and automatic filtering of corrupted cache entries.
 
-Grab the latest `ScholarPulse-v3.7.14.apk` from [GitHub Releases](https://github.com/BalderSKY/ScholarPulse/releases/latest) and install directly on Android 8.0+ (API 26+).
+---
 
-### 2. Try the Web PWA
+<p align="center">
+  <img src="./assets/readme/en/section-start.svg" width="100%" alt="03 Get started in 10 seconds with Android APK, Web PWA, or local source.">
+</p>
 
-Open the live GitHub Pages preview at **[https://baldersky.github.io/ScholarPulse/](https://baldersky.github.io/ScholarPulse/)** (installable as a PWA on mobile & desktop).
+### Option 1 · Install Android APK (Recommended on Mobile)
 
-### 3. Run Locally from Source
+Download `ScholarPulse-v3.7.14.apk` from **[GitHub Releases](https://github.com/BalderSKY/ScholarPulse/releases/latest)** and install directly on Android 8.0+ (API 26+).
 
-Prerequisites: Node.js 22+, `pnpm` 10+, Python 3.12+ & `uv` (optional, for the data sync pipeline).
+### Option 2 · Open the Live Web PWA
+
+Launch **[https://baldersky.github.io/ScholarPulse/](https://baldersky.github.io/ScholarPulse/)** in Chrome, Safari, or Edge and choose **Add to Home Screen** for offline access.
+
+### Option 3 · Run Locally from Source
+
+Requires Node.js 22+ and `pnpm` 10+.
 
 ```bash
-# Install frontend dependencies
+git clone https://github.com/BalderSKY/ScholarPulse.git
+cd ScholarPulse
 pnpm --dir web install
-
-# Start local dev server
 pnpm dev
-
-# Run typecheck, schema validation, Python pipeline tests & TS unit tests
-pnpm typecheck
-pnpm test
-
-# Run production build & 21 mobile Playwright E2E tests
-pnpm build
-pnpm test:e2e
 ```
 
-### 4. Build Android APK (Zero-Gradle)
+### First 3 Things to Try
 
-Requires Android SDK Build-Tools 35 & Platform 35 (`aapt2`, `d8`, `zipalign`, `apksigner`) and JDK 11+:
+1. **Switch interface language** in **Settings → Language** (`中文` / `English`) or tap the language pill at the bottom of the left drawer.
+2. **Import any paper**: tap the link icon on the Feed header, paste an arXiv ID (e.g. `2512.01234`), DOI, or select a local PDF.
+3. **Unlock AI superpowers**: connect any OpenAI-compatible API (OpenAI, DeepSeek, Claude, Gemini, OpenRouter) or a keyless local gateway (Ollama / LM Studio / Magpie) in **Settings**, then **long-press Send** in the floating chat window to open the Skill Bubble Board.
 
-```bash
-pnpm build:apk
-# Output: android-shell/build/hf-paper-pulse-debug.apk
-```
+---
 
-## Project Structure
+## Privacy, Themes & Daily Briefings
 
-```text
-ScholarPulse/
-├── web/                 # React 19 + Vite + Tailwind + Dexie v7 PWA frontend & Playwright E2E
-├── android-shell/       # Lightweight zero-Gradle Android WebView shell (Java 11, SSRF-hardened proxy)
-├── pipeline/            # Optional Python (uv) multi-source daily sync & ranking pipeline
-├── schema/              # Canonical JSON Schema & validator for paper bundles
-├── data/                # Bundled offline sample papers & multi-discipline seeds
-└── .github/workflows/   # CI checks & GitHub Pages PWA deployment
-```
-
-## Privacy & Security
-
-- **Local-First Storage**: Bookmarks, reading history, structured notes, knowledge trees, and settings live in your device's IndexedDB.
-- **Credential Isolation**: API keys and push webhook secrets are never committed, never sent to third parties other than the endpoint you configure, and automatically redacted when exporting JSON backups.
-- **SSRF & XSS Hardening**: The Android native proxy blocks private/link-local/IP-literal SSRF targets; Markdown & SVG renderers sanitize URLs and strip executable markup.
+- **100% Local-First**: Bookmarks, reading history, structured highlights, knowledge trees, and settings live strictly in your device's IndexedDB v7.
+- **Your Keys Never Leave Your Device**: API keys and push webhook secrets are redacted automatically when exporting JSON backups.
+- **4 Reading Themes**: Light, Tactical Dark, Sepia, and OLED Pure Black — switchable from the reader Display popover, Settings, or the command drawer.
+- **Daily Push Briefings**: Enable on-device Android scheduled notifications or connect ntfy, Bark, Feishu, DingTalk, WeCom, or custom webhooks with zero backend required.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](./LICENSE)

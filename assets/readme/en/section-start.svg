@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="114" viewBox="0 0 1200 114" role="img" aria-labelledby="title desc">
+  <title id="title">03 Install and First Use</title>
+  <desc id="desc">Section header introducing installation options for Android APK, Web PWA, and local development.</desc>
+  <rect width="1200" height="114" rx="18" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="0" y="0" width="6" height="114" rx="3" fill="#8B5CF6"/>
+  <g transform="translate(36 22)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <text x="0" y="20" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="800" fill="#7C3AED" letter-spacing="1.2">03 · GET STARTED IN 10 SECONDS</text>
+    <text x="0" y="64" font-size="36" font-weight="800" fill="#0F172A">Android APK, live Web PWA, or local source — your choice.</text>
+  </g>
+</svg>
