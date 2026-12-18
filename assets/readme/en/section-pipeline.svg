@@ -1,10 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="114" viewBox="0 0 1200 114" role="img" aria-labelledby="title desc">
-  <title id="title">02 Full-Text Ingestion and Local-First Architecture</title>
-  <desc id="desc">Section header introducing how ScholarPulse ingests open-access papers, translates them, and runs local-first AI tools.</desc>
-  <rect width="1200" height="114" rx="18" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
-  <rect x="0" y="0" width="6" height="114" rx="3" fill="#10B981"/>
-  <g transform="translate(36 22)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
-    <text x="0" y="20" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="800" fill="#059669" letter-spacing="1.2">02 · HOW IT WORKS</text>
-    <text x="0" y="64" font-size="36" font-weight="800" fill="#0F172A">Paste any link or PDF — get bilingual full text on-device.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="106" viewBox="0 0 1200 106" role="img" aria-labelledby="title desc">
+  <title id="title">02 How It Works</title>
+  <desc id="desc">Editorial dark section banner introducing the 5-tier on-device full-text extraction and local AI pipeline.</desc>
+  <defs>
+    <linearGradient id="sBg2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0A1324"/>
+      <stop offset="60%" stop-color="#0F1C33"/>
+      <stop offset="100%" stop-color="#0B1426"/>
+    </linearGradient>
+    <radialGradient id="sGlow2" cx="6%" cy="50%" r="32%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="sClip2"><rect width="1200" height="106" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#sClip2)">
+    <rect width="1200" height="106" fill="url(#sBg2)"/>
+    <rect width="1200" height="106" fill="url(#sGlow2)"/>
+    <rect x="0" y="0" width="6" height="106" fill="#34D399"/>
+    <g transform="translate(32 20)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+      <rect x="0" y="0" width="194" height="24" rx="12" fill="#10B981" fill-opacity="0.16" stroke="#34D399" stroke-opacity="0.4"/>
+      <text x="14" y="16.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="800" fill="#6EE7B7" letter-spacing="0.9">02 · HOW IT WORKS</text>
+      <text x="0" y="64" font-size="31" font-weight="800" fill="#F8FAFC" letter-spacing="-0.4">Paste any link or PDF — get bilingual full text on-device.</text>
+    </g>
+    <text x="1164" y="58" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="700" fill="#475569">5-TIER · PURE TS</text>
   </g>
+  <rect x="1" y="1" width="1198" height="104" rx="17" fill="none" stroke="#1E293B" stroke-width="1.5"/>
 </svg>

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="./assets/readme/en/hero.svg" width="100%" alt="ScholarPulse: local-first multi-discipline research workspace with Android APK, Web PWA, EN/ZH bilingual UI, rarity-scored paper feed, bilingual KaTeX reader, prerequisite tree, and 19-skill AI Agent.">
+  <img src="./assets/readme/en/hero.gif" width="100%" alt="ScholarPulse: local-first multi-discipline research workspace with Android APK, Web PWA, EN/ZH bilingual UI, rarity-scored paper feed, bilingual KaTeX reader, prerequisite tree, and 19-skill AI Agent.">
 </p>
 
 ScholarPulse turns daily **arXiv**, **PubMed**, and **GitHub** streams into a calm, offline-first reading workspace on Android and Web — with zero cloud accounts, on-device PDF/TeX full-text extraction, bilingual KaTeX reading, prerequisite knowledge trees, and a bring-your-own-key AI Agent.
@@ -32,7 +32,7 @@ ScholarPulse turns daily **arXiv**, **PubMed**, and **GitHub** streams into a ca
 </p>
 
 <p align="center">
-  <img src="./assets/readme/en/pipeline.svg" width="100%" alt="Four-stage ScholarPulse pipeline: academic URLs, DOIs, PMIDs, GitHub repos, and local PDFs pass through 5-tier pure TypeScript full-text extraction into local IndexedDB v7 storage, bilingual NMT/DeepL/BYOK translation, isolated workspaces, prerequisite trees, and a 19-skill AI Agent.">
+  <img src="./assets/readme/en/pipeline.gif" width="100%" alt="Animated four-stage ScholarPulse pipeline: academic URLs, DOIs, PMIDs, GitHub repos, and local PDFs pass through 5-tier pure TypeScript full-text extraction into local IndexedDB v7 storage, bilingual NMT/DeepL/BYOK translation, isolated workspaces, prerequisite trees, and a 19-skill AI Agent.">
 </p>
 
 - **Paste almost anything**: arXiv links or IDs, DOIs, PubMed PMIDs / PMCIDs, OpenReview URLs, GitHub repositories, or local `.pdf` / `.tex` / `.md` / `.txt` / `.html` files.

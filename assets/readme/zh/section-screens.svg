@@ -1,10 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="114" viewBox="0 0 1200 114" role="img" aria-labelledby="title desc">
-  <title id="title">01 移动端实机界面</title>
-  <desc id="desc">章节分隔标题：展示 ScholarPulse 移动端四大核心工作流实机截图。</desc>
-  <rect width="1200" height="114" rx="18" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
-  <rect x="0" y="0" width="6" height="114" rx="3" fill="#0EA5E9"/>
-  <g transform="translate(36 22)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
-    <text x="0" y="20" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="800" fill="#0284C7" letter-spacing="1">01 · 实机移动端界面</text>
-    <text x="0" y="64" font-size="34" font-weight="800" fill="#0F172A">情报筛选、双语精读、前置知识树与 AI 技能板一体闭环。</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="106" viewBox="0 0 1200 106" role="img" aria-labelledby="title desc">
+  <title id="title">01 实机移动端界面</title>
+  <desc id="desc">展示 ScholarPulse 移动端实机核心工作流截图的深色章节横幅。</desc>
+  <defs>
+    <linearGradient id="sBg1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0A1324"/>
+      <stop offset="60%" stop-color="#0F1C33"/>
+      <stop offset="100%" stop-color="#0B1426"/>
+    </linearGradient>
+    <radialGradient id="sGlow1" cx="6%" cy="50%" r="32%">
+      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="sClip1"><rect width="1200" height="106" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#sClip1)">
+    <rect width="1200" height="106" fill="url(#sBg1)"/>
+    <rect width="1200" height="106" fill="url(#sGlow1)"/>
+    <rect x="0" y="0" width="6" height="106" fill="#38BDF8"/>
+    <g transform="translate(32 20)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif">
+      <rect x="0" y="0" width="168" height="24" rx="12" fill="#0EA5E9" fill-opacity="0.16" stroke="#38BDF8" stroke-opacity="0.4"/>
+      <text x="14" y="16.5" font-size="13.5" font-weight="800" fill="#7DD3FC" letter-spacing="0.6">01 · 实机移动端界面</text>
+      <text x="0" y="64" font-size="31" font-weight="800" fill="#F8FAFC">情报筛选、双语精读、前置知识树与 AI 技能板一体闭环。</text>
+    </g>
+    <text x="1164" y="58" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="700" fill="#475569">390×844 · 真机实拍</text>
   </g>
+  <rect x="1" y="1" width="1198" height="104" rx="17" fill="none" stroke="#1E293B" stroke-width="1.5"/>
 </svg>

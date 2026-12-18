@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="./assets/readme/zh/hero.svg" width="100%" alt="ScholarPulse：本地优先的多学科科研工作台，支持 Android APK、Web PWA、中英文双语界面、稀有度情报流、双语 KaTeX 精读、前置技能树与 19 项 AI 技能气泡板。">
+  <img src="./assets/readme/zh/hero.gif" width="100%" alt="ScholarPulse：本地优先的多学科科研工作台，支持 Android APK、Web PWA、中英文双语界面、稀有度情报流、双语 KaTeX 精读、前置技能树与 19 项 AI 技能气泡板。">
 </p>
 
 ScholarPulse 将每日 **arXiv**、**PubMed** 与 **GitHub** 开源前沿转化为专注、离线可用的移动端与网页科研工作台——无需注册账号，在设备本地完成 PDF/TeX 全文解析、双语 KaTeX 精读、前置技能树反推与 AI 指挥窗协作。
@@ -32,7 +32,7 @@ ScholarPulse 将每日 **arXiv**、**PubMed** 与 **GitHub** 开源前沿转化�
 </p>
 
 <p align="center">
-  <img src="./assets/readme/zh/pipeline.svg" width="100%" alt="ScholarPulse 四阶段端侧流水线：学术链接、DOI、PMID、GitHub 仓库与本地 PDF 经 5 级纯 TS 全文提取进入本地 IndexedDB v7 缓存与双语翻译引擎，驱动隔离空间、前置技能树与 19 项 AI 技能气泡板。">
+  <img src="./assets/readme/zh/pipeline.gif" width="100%" alt="ScholarPulse 动态四阶段端侧流水线：学术链接、DOI、PMID、GitHub 仓库与本地 PDF 经 5 级纯 TS 全文提取进入本地 IndexedDB v7 缓存与双语翻译引擎，驱动隔离空间、前置技能树与 19 项 AI 技能气泡板。">
 </p>
 
 - **任意入口直接导入**：支持粘贴 arXiv 链接/编号、DOI、PubMed PMID / PMCID、OpenReview 链接、GitHub 仓库，或直接选取本地 `.pdf` / `.tex` / `.md` / `.txt` / `.html` 文件。
