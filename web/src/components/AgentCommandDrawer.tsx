@@ -36,14 +36,27 @@ import { localizeWorkspaceName, useAppLanguage } from '../lib/i18n';
 import { requestFloatingAgent } from '../lib/agentUiBus';
 import { hasLlmConfigured, isLocalLlmGatewayUrl } from '../lib/llmClient';
 import {
+  createDefaultFeedHttpAdapter,
   defaultWorkspaceRepository,
+  extractPositiveTerms,
+  fetchPapersForKeywordSubscription,
   getActiveWorkspaceId,
+  getStudioRepositoryForWorkspace,
   setActiveWorkspaceId,
   subscribeActiveWorkspaceChanges,
   subscribeWorkspaceChanges,
+  type SourceUpsertInput,
+  type TopicUpsertInput,
   type WorkspaceIcon,
   type WorkspaceSnapshot,
 } from '../studio';
+import { saveCachedPapers } from '../lib/db';
+import { invalidateDataClientCache } from '../lib/dataClient';
+import { saveCustomSearchTemplates } from '../lib/customSearchTemplates';
+import {
+  CreateWorkspaceModal,
+  type CreateWorkspaceFullInput,
+} from './studio/CreateWorkspaceModal';
 
 interface AgentCommandDrawerProps {
   open: boolean;
@@ -51,6 +64,7 @@ interface AgentCommandDrawerProps {
   onSyncedLive?: () => void;
   onSelectWorkspace?: (workspaceId: string) => void;
   onCreateWorkspace?: (input: { name: string; discipline: DisciplineId; icon?: WorkspaceIcon }) => Promise<void>;
+  onCreateWorkspaceFull?: (input: CreateWorkspaceFullInput) => Promise<void>;
 }
 
 export function computeResearcherRank(params: {
@@ -96,16 +110,13 @@ export function AgentCommandDrawer({
   open,
   onClose,
   onSelectWorkspace,
-  onCreateWorkspace,
+  onCreateWorkspaceFull,
 }: AgentCommandDrawerProps) {
   const navigate = useNavigate();
   const { lang, isEn, t, setLanguage } = useAppLanguage();
   const [workspacesSnap, setWorkspacesSnap] = useState<WorkspaceSnapshot | null>(null);
   const [activeWorkspaceId, setActiveWorkspaceIdState] = useState<string>(() => getActiveWorkspaceId());
-  const [creating, setCreating] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newDiscipline, setNewDiscipline] = useState<DisciplineId>('ai-cs');
-  const [submitting, setSubmitting] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
 
   const swipeRef = useRef<{ startX: number; active: boolean }>({ startX: 0, active: false });
 
@@ -132,10 +143,7 @@ export function AgentCommandDrawer({
   }, []);
 
   useEffect(() => {
-    if (!open) {
-      setCreating(false);
-      return;
-    }
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -143,7 +151,7 @@ export function AgentCommandDrawer({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open && !createModalOpen) return null;
 
   const handleSelectWorkspace = (wsId: string) => {
     if (onSelectWorkspace) {
@@ -154,36 +162,246 @@ export function AgentCommandDrawer({
     onClose();
   };
 
-  const handleCreateSubmit = async () => {
-    const trimmed = newName.trim();
-    if (!trimmed || submitting) return;
-    setSubmitting(true);
-    try {
-      const icon: WorkspaceIcon =
-        newDiscipline === 'medicine'
-          ? 'stethoscope'
-          : newDiscipline === 'github-radar'
-            ? 'github'
-            : 'cpu';
-      if (onCreateWorkspace) {
-        await onCreateWorkspace({ name: trimmed, discipline: newDiscipline, icon });
-      } else {
-        const res = await defaultWorkspaceRepository.execute({
-          type: 'create_workspace',
-          input: { name: trimmed, discipline: newDiscipline, icon },
+  const handleCreateFullSubmit = async (input: CreateWorkspaceFullInput) => {
+    if (onCreateWorkspaceFull) {
+      await onCreateWorkspaceFull(input);
+      setCreateModalOpen(false);
+      onClose();
+      return;
+    }
+
+    const prevIds = new Set((workspacesSnap?.workspaces ?? []).map((w) => w.id));
+    const res = await defaultWorkspaceRepository.execute({
+      type: 'create_workspace',
+      input: {
+        name: input.name,
+        discipline: input.discipline,
+        icon: input.icon,
+      },
+    });
+    if (!res.ok) {
+      throw new Error(res.message);
+    }
+    setWorkspacesSnap(res.value);
+    const created = res.value.workspaces.find((w) => !prevIds.has(w.id));
+    if (created) {
+      const studioRepo = getStudioRepositoryForWorkspace(created.id);
+      const sources: SourceUpsertInput[] = [...input.selectedJournalSources];
+      if (input.engines.includes('hf_daily')) {
+        sources.push({
+          id: `custom-hf-${created.id}`,
+          name: 'HuggingFace Daily Papers',
+          kind: 'hf_daily',
+          enabled: true,
+          authorityScore: 8.5,
+          builtIn: false,
+          config: { kind: 'hf_daily', limit: 40 },
         });
-        if (res.ok) {
-          setWorkspacesSnap(res.value);
-          const created = res.value.workspaces[res.value.workspaces.length - 1];
-          if (created) setActiveWorkspaceId(created.id);
+      }
+      if (input.engines.includes('pubmed')) {
+        sources.push({
+          id: `custom-pubmed-${created.id}`,
+          name: 'PubMed (NCBI 开放检索)',
+          kind: 'pubmed_query',
+          enabled: true,
+          authorityScore: 9.4,
+          builtIn: false,
+          config: {
+            kind: 'pubmed_query',
+            query: input.subscriptions[0]?.query || 'clinical trial OR review',
+            lookbackDays: 14,
+            maxResults: 25,
+          },
+        });
+      }
+      if (input.engines.includes('europe_pmc')) {
+        sources.push({
+          id: `custom-epmc-${created.id}`,
+          name: 'Europe PMC (开放医学全文库)',
+          kind: 'europe_pmc',
+          enabled: true,
+          authorityScore: 9.2,
+          builtIn: false,
+          config: {
+            kind: 'europe_pmc',
+            query: input.subscriptions[0]?.query || 'clinical trial OR review',
+            openAccessOnly: false,
+            maxResults: 20,
+          },
+        });
+      }
+      if (input.engines.includes('biorxiv_medrxiv')) {
+        sources.push({
+          id: `custom-medrxiv-${created.id}`,
+          name: 'medRxiv / bioRxiv 预印本',
+          kind: 'biorxiv_medrxiv',
+          enabled: true,
+          authorityScore: 7.8,
+          builtIn: false,
+          config: {
+            kind: 'biorxiv_medrxiv',
+            server: 'medrxiv',
+            categories: [],
+            lookbackDays: 7,
+            maxResults: 20,
+          },
+        });
+      }
+      if (input.engines.includes('arxiv')) {
+        sources.push({
+          id: `custom-arxiv-${created.id}`,
+          name: 'arXiv 预印本',
+          kind: 'arxiv_category',
+          enabled: true,
+          authorityScore: 8.2,
+          builtIn: false,
+          config: {
+            kind: 'arxiv_category',
+            categories: ['cs.AI', 'cs.LG', 'cs.CL'],
+            maxResults: 25,
+          },
+        });
+      }
+      if (input.engines.includes('github')) {
+        sources.push({
+          id: `custom-gh-${created.id}`,
+          name: 'GitHub 开源项目雷达',
+          kind: 'github_trending',
+          enabled: true,
+          authorityScore: 8.6,
+          builtIn: false,
+          config: {
+            kind: 'github_trending',
+            since: 'daily',
+            language: '',
+            maxResults: 20,
+          },
+        });
+      }
+      if (input.engines.includes('hacker_news')) {
+        sources.push({
+          id: `custom-hn-${created.id}`,
+          name: 'Hacker News 技术讨论',
+          kind: 'hacker_news',
+          enabled: true,
+          authorityScore: 8.0,
+          builtIn: false,
+          config: {
+            kind: 'hacker_news',
+            minPoints: 45,
+            maxResults: 25,
+            keywords: input.subscriptions.flatMap((s) => (s.query ? extractPositiveTerms(s.query) : [])).slice(0, 10),
+          },
+        });
+      }
+      input.customExternalSources
+        .filter((ext) => ext.mode === 'rss')
+        .forEach((ext, idx) => {
+          let host = `rss-${idx + 1}`;
+          try {
+            host = new URL(ext.url).hostname.replace(/^www\./, '');
+          } catch {
+            // keep fallback
+          }
+          sources.push({
+            id: `custom-rss-${created.id}-${idx}`,
+            name: ext.name || `RSS · ${host}`,
+            kind: 'rss_feed',
+            enabled: true,
+            authorityScore: 8.8,
+            builtIn: false,
+            config: {
+              kind: 'rss_feed',
+              slug: host.replace(/[^a-z0-9]+/gi, '-').toLowerCase(),
+              url: ext.url,
+              itemType: 'paper',
+              maxItems: 12,
+              discipline: input.discipline,
+            },
+          });
+        });
+
+      const templates = input.customExternalSources.filter((ext) => ext.mode === 'search_template');
+      if (templates.length > 0) {
+        saveCustomSearchTemplates(
+          created.id,
+          templates.map((t) => ({
+            id: t.id,
+            name: t.name,
+            urlTemplate: t.url,
+            createdAt: Date.now(),
+          })),
+        );
+      }
+
+      const topics: TopicUpsertInput[] = input.subscriptions.map((sub) => {
+        const terms = sub.query ? extractPositiveTerms(sub.query) : [];
+        const label =
+          sub.query ||
+          (sub.authors[0] ? `作者:${sub.authors[0]}` : `期刊:${sub.journals[0] ?? '订阅'}`);
+        return {
+          label,
+          keywords: terms.length > 0 ? terms : sub.query ? [sub.query.toLowerCase()] : [],
+          query: sub.query || undefined,
+          authors: sub.authors.length > 0 ? sub.authors : undefined,
+          journals: sub.journals.length > 0 ? sub.journals : undefined,
+          liveFetch: true,
+          polarity: 'boost',
+          weight: 4.2,
+          color: 'cyan',
+          pinned: true,
+        };
+      });
+
+      await studioRepo.execute({
+        type: 'import_bundle',
+        bundle: { sources, topics },
+        mode: 'replace',
+      });
+      await defaultWorkspaceRepository.execute({
+        type: 'complete_onboarding',
+        workspaceId: created.id,
+        selectedSubfields: [],
+        rankingPreset: input.rankingPreset,
+      });
+      setActiveWorkspaceId(created.id);
+
+      // Kick off immediate live fetch for subscriptions in background
+      const profile = await studioRepo.loadProfile();
+      const http = createDefaultFeedHttpAdapter();
+      const fetched: Array<{
+        id: string;
+        workspaceId: string;
+        date: string;
+        paper: Awaited<ReturnType<typeof fetchPapersForKeywordSubscription>>['items'][number];
+        markdown: null;
+        source: 'live_custom';
+        updatedAt: number;
+      }> = [];
+      for (const topic of profile.topics.filter((item) => item.polarity === 'boost')) {
+        const subRes = await fetchPapersForKeywordSubscription(topic, input.discipline, http, {
+          maxPerSource: 10,
+          timeoutMs: 12_000,
+        });
+        for (const p of subRes.items) {
+          fetched.push({
+            id: p.id,
+            workspaceId: created.id,
+            date: p.date,
+            paper: p,
+            markdown: null,
+            source: 'live_custom',
+            updatedAt: subRes.fetchedAt,
+          });
         }
       }
-      setNewName('');
-      setCreating(false);
-      onClose();
-    } finally {
-      setSubmitting(false);
+      if (fetched.length > 0) {
+        await saveCachedPapers(fetched);
+        invalidateDataClientCache();
+      }
     }
+    setCreateModalOpen(false);
+    onClose();
   };
 
   const handleThemeChange = (theme: ReaderTheme) => {
@@ -203,6 +421,8 @@ export function AgentCommandDrawer({
   };
 
   return (
+    <>
+    {open && (
     <div className="fixed inset-0 z-50 flex">
       {/* Backdrop */}
       <div
@@ -247,64 +467,14 @@ export function AgentCommandDrawer({
               </span>
               <button
                 type="button"
-                onClick={() => setCreating((v) => !v)}
+                data-testid="drawer-new-workspace-btn"
+                onClick={() => setCreateModalOpen(true)}
                 className="inline-flex items-center gap-1 rounded-md border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]"
               >
                 <Plus className="w-3 h-3" />
                 <span>{t('新建空间', 'New Space')}</span>
               </button>
             </div>
-
-            {creating && (
-              <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--surface-muted)]/70 p-2.5 space-y-2">
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder={t('空间名称（如：心血管顶刊 / Rust 系统）', 'Space name (e.g. Cardiology / Rust Systems)')}
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                />
-                <div className="grid grid-cols-3 gap-1">
-                  {(
-                    [
-                      ['ai-cs', 'AI / CS'],
-                      ['github-radar', 'GitHub'],
-                      ['medicine', t('生物医学', 'Biomed')],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setNewDiscipline(id)}
-                      className={`rounded-lg py-1 text-[11px] font-medium border ${
-                        newDiscipline === id
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex justify-end gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setCreating(false)}
-                    className="rounded-lg px-2.5 py-1 text-[11px] text-[var(--text-muted)]"
-                  >
-                    {t('取消', 'Cancel')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!newName.trim() || submitting}
-                    onClick={() => void handleCreateSubmit()}
-                    className="rounded-lg bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--btn-accent-text)] disabled:opacity-40"
-                  >
-                    {submitting ? t('创建中…', 'Creating…') : t('创建并切换', 'Create & Switch')}
-                  </button>
-                </div>
-              </div>
-            )}
 
             <div className="space-y-1.5">
               {(workspacesSnap?.workspaces ?? []).map((ws) => {
@@ -491,5 +661,12 @@ export function AgentCommandDrawer({
         </div>
       </aside>
     </div>
+    )}
+    <CreateWorkspaceModal
+      open={createModalOpen}
+      onClose={() => setCreateModalOpen(false)}
+      onSubmit={handleCreateFullSubmit}
+    />
+    </>
   );
 }

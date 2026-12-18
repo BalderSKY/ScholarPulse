@@ -1690,4 +1690,47 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     );
     expect(overflow).toBeLessThanOrEqual(1);
   });
+
+  test("25. Federated Search Workbench & AI Deep Research Matrix with NL-to-Boolean compiler and zero overflow", async ({
+    page,
+  }) => {
+    await page.route("https://export.arxiv.org/**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/xml", body: "<feed></feed>" }),
+    );
+    await page.route("https://api.openalex.org/**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ results: [] }) }),
+    );
+    await page.route("https://www.ebi.ac.uk/europepmc/**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ resultList: { result: [] } }),
+      }),
+    );
+
+    await page.goto("/");
+    await expect(page.getByTestId("paper-card").first()).toBeVisible();
+
+    // Open Search Workbench from Feed header
+    await page.getByTestId("feed-open-workbench-btn").click();
+    await expect(page.getByTestId("search-workbench-modal")).toBeVisible();
+
+    // Test NL -> Boolean compiler
+    await page.getByTestId("sw-query-input").fill("Agent OR Memory");
+    await page.getByTestId("sw-nl-compile-btn").click();
+    await expect(page.getByTestId("sw-compiled-preview")).toBeVisible();
+
+    // Switch to AI Deep Research mode & execute
+    await page.getByTestId("sw-mode-deep").click();
+    await page.getByTestId("sw-run-btn").click();
+    await expect(page.getByTestId("sw-deep-research-view")).toBeVisible();
+
+    // Save as live keyword subscription directly from workbench
+    await page.getByTestId("sw-save-sub-btn").click();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
 });

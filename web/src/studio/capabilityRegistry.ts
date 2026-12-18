@@ -85,6 +85,53 @@ export const CAPABILITY_REGISTRY: readonly CapabilitySpec[] = [
     ],
   },
   {
+    name: 'federated_deep_search',
+    domain: 'intel',
+    summary:
+      'Run a federated local + multi-source academic search (supports natural language or boolean AND/OR/NOT, authors, journals, citations, year, OA) and optionally generate a cited Deep Research synthesis + comparison matrix + Mermaid mindmap.',
+    defaultRiskTier: 'L0_READ',
+    actions: [
+      {
+        action: 'execute',
+        summary: 'Federated search & deep research synthesis',
+        riskTier: 'L0_READ',
+        undoable: false,
+        fields: [
+          { name: 'query', type: 'string', required: true, description: 'Natural language intent or boolean query' },
+          {
+            name: 'mode',
+            type: 'enum',
+            enumValues: ['fast', 'deep'],
+            description: 'fast = ranked hits list; deep = cited review + comparison matrix + mindmap',
+          },
+          { name: 'oaOnly', type: 'boolean', description: 'Require in-app Open Access full text' },
+          { name: 'minCitations', type: 'number', min: 0, max: 100000, description: 'Minimum citation count' },
+          { name: 'yearFrom', type: 'number', min: 1990, max: 2035, description: 'Minimum publication year' },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'citation_snowball',
+    domain: 'intel',
+    summary:
+      'Expand forward citations (cited-by) and backward references for a seed paper via OpenAlex citation graph and cache discovered papers locally.',
+    defaultRiskTier: 'L0_READ',
+    actions: [
+      {
+        action: 'execute',
+        summary: 'Expand forward & backward citations',
+        riskTier: 'L0_READ',
+        undoable: false,
+        fields: [
+          { name: 'title', type: 'string', required: true, description: 'Seed paper title' },
+          { name: 'doi', type: 'string', description: 'Optional seed DOI for exact match' },
+          { name: 'limit', type: 'number', min: 3, max: 15, description: 'Max papers per direction' },
+        ],
+      },
+    ],
+  },
+  {
     name: 'import_arxiv_paper',
     domain: 'intel',
     summary: 'Fetch an external arXiv paper into local workspace storage and open it.',

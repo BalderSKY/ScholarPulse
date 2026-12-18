@@ -230,3 +230,16 @@ export {
   type KeywordFetchResult,
   type KeywordFetchSourceError,
 } from './keywordLiveFetcher';
+export {
+  buildDeepResearchSynthesis,
+  compileNaturalLanguageToSearchSpec,
+  executeFederatedSearch,
+  fetchCitationSnowball,
+  type CitationSnowballResult,
+  type DeepResearchMatrixRow,
+  type DeepResearchSynthesis,
+  type FederatedSearchHit,
+  type FederatedSearchResult,
+  type FederatedSearchSpec,
+  type SearchSortMode,
+} from './searchEngine';

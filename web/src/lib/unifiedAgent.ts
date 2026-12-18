@@ -34,8 +34,10 @@ import {
   type ReaderControlPayload,
 } from './agentUiBus';
 import {
+  buildDeepResearchSynthesis,
   buildJournalTierImportBundle,
   buildPermittedToolSet,
+  compileNaturalLanguageToSearchSpec,
   createDefaultFeedHttpAdapter,
   createDefaultPermissionPolicy,
   DECLARATIVE_UI_PROMPT_GUIDE,
@@ -43,11 +45,13 @@ import {
   defaultWorkspaceRepository,
   evaluateAgentToolPermission,
   evaluateViewWidgetBlocks,
+  executeFederatedSearch,
   executeManageNotesTool,
   executeManageReadingTool,
   executeManageSourcesTool,
   executeManageTopicsTool,
   executeSourceRecipe,
+  fetchCitationSnowball,
   fetchWebImagesFromUrl,
   getActiveWorkspaceId,
   getDisciplinePack,
@@ -88,6 +92,8 @@ export const ALL_UNIFIED_TOOLS = [
   'read_item_anatomy',
   'read_user_profile',
   'search_academic',
+  'federated_deep_search',
+  'citation_snowball',
   'import_arxiv_paper',
   'verify_pubmed',
   'import_pmid_or_doi',
@@ -434,6 +440,154 @@ export async function executeUnifiedTool(
       );
       return {
         observation: `命中 ${matches.length} 条本地情报（总库 ${manifest.recent_papers.length} 条）：\n${lines.join('\n')}`,
+      };
+    }
+
+    case 'federated_deep_search': {
+      const rawQuery = String(args.query || '').trim();
+      if (!rawQuery) return { observation: '缺少检索关键词或研究问题。' };
+      const mode = String(args.mode || 'deep') === 'fast' ? 'fast' : 'deep';
+      const baseSpec = compileNaturalLanguageToSearchSpec(rawQuery);
+      const spec = {
+        ...baseSpec,
+        oaOnly: typeof args.oaOnly === 'boolean' ? args.oaOnly : baseSpec.oaOnly,
+        minCitations:
+          typeof args.minCitations === 'number' && Number.isFinite(args.minCitations)
+            ? Math.max(0, args.minCitations)
+            : baseSpec.minCitations,
+        yearFrom:
+          typeof args.yearFrom === 'number' && Number.isFinite(args.yearFrom)
+            ? args.yearFrom
+            : baseSpec.yearFrom,
+      };
+      const manifest = await fetchIndexManifest(false, wsId);
+      const wsSnap = await defaultWorkspaceRepository.loadWorkspaces();
+      const discipline = wsSnap.workspaces.find((w) => w.id === wsId)?.discipline ?? 'ai-cs';
+      const http = createDefaultFeedHttpAdapter();
+      const fedRes = await executeFederatedSearch({
+        spec,
+        discipline,
+        localPapers: manifest.recent_papers,
+        http,
+        includeRemote: true,
+        maxPerSource: 10,
+        timeoutMs: 12_000,
+      });
+
+      const remoteToCache = fedRes.hits
+        .filter((h) => h.origin === 'remote' || h.origin === 'both')
+        .map((h) => ({
+          id: h.paper.id,
+          workspaceId: wsId,
+          date: h.paper.date,
+          paper: h.paper,
+          markdown: null,
+          source: 'live_custom' as const,
+          updatedAt: fedRes.executedAt,
+        }));
+      if (remoteToCache.length > 0) {
+        await saveCachedPapers(remoteToCache);
+        invalidateDataClientCache();
+      }
+
+      if (fedRes.hits.length === 0) {
+        return {
+          observation: `联邦搜索「${rawQuery}」（解析式: ${spec.query}）未命中结果。可放宽年份或被引门槛后重试。`,
+        };
+      }
+
+      if (mode === 'fast') {
+        const lines = fedRes.hits.slice(0, 8).map(
+          (h, i) =>
+            `${i + 1}. [${h.paper.id}] (${h.origin}, 引用=${h.paper.metrics.citations ?? 0}, ${h.paper.journal ?? h.paper.source_label ?? 'Preprint'}) ${h.paper.title_en}`,
+        );
+        return {
+          observation: `联邦搜索命中 ${fedRes.hits.length} 篇（本地 ${fedRes.localCount} + 全网 ${fedRes.remoteCount}，检索式: ${spec.query}）：\n${lines.join('\n')}`,
+        };
+      }
+
+      const synthesis = buildDeepResearchSynthesis(spec, fedRes.hits);
+      const uiBlocks: DeclarativeUiBlock[] = [
+        {
+          type: 'metric_grid',
+          items: [
+            { label: '命中总数', value: String(fedRes.hits.length), tone: 'good' },
+            { label: '本地已有', value: String(fedRes.localCount) },
+            { label: '全网新发现', value: String(fedRes.remoteCount), tone: 'good' },
+            {
+              label: '可直读OA',
+              value: String(synthesis.matrix.filter((r) => r.openAccess).length),
+            },
+          ],
+        },
+        {
+          type: 'comparison_table',
+          title: `深度调研对比矩阵 · ${spec.query || rawQuery}`,
+          columns: ['#', '文献', '年份', '期刊/来源', '被引', 'OA'],
+          rows: synthesis.matrix.map((r) => ({
+            paperId: r.paperId,
+            cells: [
+              String(r.index),
+              r.title.slice(0, 44),
+              r.year,
+              r.venue.slice(0, 18),
+              String(r.citations),
+              r.openAccess ? '可直读' : '题录',
+            ],
+          })),
+        },
+      ];
+
+      return {
+        observation: `${synthesis.markdownReport}\n\n\`\`\`mermaid\n${synthesis.mermaidMindmap}\n\`\`\``,
+        uiBlocks,
+      };
+    }
+
+    case 'citation_snowball': {
+      const title = String(args.title || '').trim();
+      const doi = typeof args.doi === 'string' ? args.doi.trim() : undefined;
+      const limit = typeof args.limit === 'number' ? args.limit : 6;
+      if (!title && !doi) return { observation: '请提供种子文献标题或 DOI。' };
+      const http = createDefaultFeedHttpAdapter();
+      const snowball = await fetchCitationSnowball({
+        title: title || doi || '',
+        doi,
+        http,
+        limit,
+      });
+      const allDiscovered = [...snowball.citedBy, ...snowball.references];
+      if (allDiscovered.length > 0) {
+        await saveCachedPapers(
+          allDiscovered.map((paper) => ({
+            id: paper.id,
+            workspaceId: wsId,
+            date: paper.date,
+            paper,
+            markdown: null,
+            source: 'live_custom' as const,
+            updatedAt: snowball.fetchedAt,
+          })),
+        );
+        invalidateDataClientCache();
+      }
+      const citedLines = snowball.citedBy
+        .slice(0, 6)
+        .map((p, i) => `${i + 1}. **[${p.title_en}](#/paper/${encodeURIComponent(p.id)})** (${p.date.slice(0, 4)}, 引用 ${p.metrics.citations ?? 0})`);
+      const refLines = snowball.references
+        .slice(0, 6)
+        .map((p, i) => `${i + 1}. **[${p.title_en}](#/paper/${encodeURIComponent(p.id)})** (${p.date.slice(0, 4)}, 引用 ${p.metrics.citations ?? 0})`);
+      return {
+        observation: [
+          `## 引文滚雪球：${snowball.seedTitle}`,
+          snowball.errors.length > 0 ? `> 提示：${snowball.errors.join('；')}` : '',
+          `### 前向引用（谁引用了它 · ${snowball.citedBy.length} 篇）`,
+          citedLines.length > 0 ? citedLines.join('\n') : '暂无前向引用记录',
+          `### 后向参考（它引用了哪些奠基论文 · ${snowball.references.length} 篇）`,
+          refLines.length > 0 ? refLines.join('\n') : '暂无后向参考记录',
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
       };
     }
 
@@ -1145,6 +1299,32 @@ export function parseOfflineDeterministicPlan(
       });
       return plan;
     }
+  }
+
+  // 0.5 Deep Research / Federated Search / Citation Snowball (works offline & online without BYOK!)
+  const deepResearchMatch = text.match(
+    /(?:深度调研|文献调研|全面调研|全网搜索|联邦搜索|deep\s*research|deep\s*search)[：:\s]*(.{2,160})/i,
+  );
+  if (deepResearchMatch?.[1]) {
+    const q = deepResearchMatch[1].trim();
+    plan.push({
+      tool: 'federated_deep_search',
+      args: { query: q, mode: 'deep' },
+      thought: `启动联邦多源深度调研「${q}」并生成对比矩阵与引文综述`,
+    });
+    return plan;
+  }
+  const snowballMatch = text.match(
+    /(?:引文滚雪球|滚雪球|展开引文|谁引用了|参考文献追踪|citation\s*snowball)[：:\s]*(.{2,140})/i,
+  );
+  if (snowballMatch?.[1]) {
+    const target = snowballMatch[1].trim();
+    plan.push({
+      tool: 'citation_snowball',
+      args: { title: target, limit: 6 },
+      thought: `基于 OpenAlex 引文图谱为「${target}」展开前向引用与后向参考文献`,
+    });
+    return plan;
   }
 
   // 1. Direct arXiv ID import & open

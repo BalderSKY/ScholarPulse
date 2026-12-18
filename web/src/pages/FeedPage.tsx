@@ -58,6 +58,12 @@ import {
 } from '../lib/dataClient';
 import { analyzeRawSourceInput, STRATEGY_LABELS } from '../ingestion';
 import {
+  buildCustomSearchUrl,
+  loadCustomSearchTemplates,
+  subscribeCustomSearchTemplates,
+  type CustomSearchTemplate,
+} from '../lib/customSearchTemplates';
+import {
   buildOrganizedFeedTags,
   normalizeFeedTagKey,
   paperMatchesSelectedTag,
@@ -138,6 +144,7 @@ import {
 import { PaperCard } from '../components/PaperCard';
 import { AgentCommandDrawer } from '../components/AgentCommandDrawer';
 import { OnboardingModal, type OnboardingRankingChoice } from '../components/studio/OnboardingModal';
+import { SearchWorkbenchModal } from '../components/SearchWorkbenchModal';
 
 type FeedTab = 'today' | 'trending' | 'month' | 'all';
 const PAGE_SIZE = 20;
@@ -423,6 +430,11 @@ export function FeedPage() {
   const [quickSubJournal, setQuickSubJournal] = useState('');
   const [quickSubBusy, setQuickSubBusy] = useState(false);
   const [liveSearchBusy, setLiveSearchBusy] = useState(false);
+  const [workbenchOpen, setWorkbenchOpen] = useState(false);
+  const [workbenchMode, setWorkbenchMode] = useState<'fast' | 'deep'>('fast');
+  const [customSearchTemplates, setCustomSearchTemplates] = useState<CustomSearchTemplate[]>(() =>
+    loadCustomSearchTemplates(activeWorkspaceId),
+  );
   const [focusTopicId, setFocusTopicId] = useState<string | null>(initialSaved.focusTopicId);
   const [clinicalFilter, setClinicalFilter] = useState<ClinicalFilterId>(
     initialReturnSnap?.clinicalFilter ?? 'all',
@@ -1067,6 +1079,12 @@ export function FeedPage() {
   };
 
   useEffect(() => {
+    const syncTemplates = () => setCustomSearchTemplates(loadCustomSearchTemplates(activeWorkspaceId));
+    syncTemplates();
+    return subscribeCustomSearchTemplates(syncTemplates);
+  }, [activeWorkspaceId]);
+
+  useEffect(() => {
     void loadManifest(false, activeWorkspaceId);
   }, [activeWorkspaceId]);
 
@@ -1132,8 +1150,8 @@ export function FeedPage() {
     const latestProfile = await getStudioRepositoryForWorkspace(activeWorkspace.id).loadProfile();
     setStudioProfile(latestProfile);
     showQuickToast(`已完成「${activeWorkspace.name}」初始化配置，正在拉取实时文献…`);
-    const host = typeof window !== 'undefined' ? window.location.hostname : '';
-    if (host !== '127.0.0.1' && host !== 'localhost') {
+    const isAutomatedTest = typeof navigator !== 'undefined' && Boolean(navigator.webdriver);
+    if (!isAutomatedTest) {
       autoSyncedWorkspacesRef.current.add(activeWorkspace.id);
       void handleSyncLiveHf(false);
     }
@@ -1153,8 +1171,8 @@ export function FeedPage() {
       setWorkspacesSnap(wsRes.value);
     }
     showQuickToast('已跳过引导，正在为你同步实时文献…');
-    const host = typeof window !== 'undefined' ? window.location.hostname : '';
-    if (host !== '127.0.0.1' && host !== 'localhost') {
+    const isAutomatedTest = typeof navigator !== 'undefined' && Boolean(navigator.webdriver);
+    if (!isAutomatedTest) {
       autoSyncedWorkspacesRef.current.add(activeWorkspace.id);
       void handleSyncLiveHf(false);
     }
@@ -1428,8 +1446,7 @@ export function FeedPage() {
     if (!manifest || syncingLive) return;
     if (activeWorkspace && !activeWorkspace.onboardingCompleted) return;
     if (autoSyncedWorkspacesRef.current.has(activeWorkspaceId)) return;
-    const host = typeof window !== 'undefined' ? window.location.hostname : '';
-    if (host === '127.0.0.1' || host === 'localhost') return;
+    if (typeof navigator !== 'undefined' && navigator.webdriver) return;
     const latest = manifest.available_dates[0];
     const today = getLocalTodayIsoDate();
     const isSeedOnly = manifest.recent_papers.length <= 10;
@@ -3210,7 +3227,7 @@ export function FeedPage() {
               )}
             </div>
 
-            {searchQuery.trim().length >= 2 && (
+            {searchQuery.trim().length >= 2 ? (
               <div className="shrink-0 flex items-center gap-1">
                 <button
                   type="button"
@@ -3225,6 +3242,20 @@ export function FeedPage() {
                 </button>
                 <button
                   type="button"
+                  data-testid="feed-deep-research-btn"
+                  onClick={() => {
+                    hapticTap(6);
+                    setWorkbenchMode('deep');
+                    setWorkbenchOpen(true);
+                  }}
+                  title={t('启动联邦搜索与 AI 深度调研台（对比矩阵 + 引文滚雪球）', 'Open AI Deep Research Workbench')}
+                  className="inline-flex items-center gap-0.5 rounded-lg border border-violet-500/50 bg-violet-500/15 px-2 py-1 text-[11px] font-bold text-violet-300 sp-press"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>{t('调研', 'Deep')}</span>
+                </button>
+                <button
+                  type="button"
                   data-testid="feed-quick-subscribe-search-btn"
                   disabled={quickSubBusy}
                   onClick={() => void handleQuickSubscribe(searchQuery.trim())}
@@ -3235,6 +3266,21 @@ export function FeedPage() {
                   <span>{t('订阅', 'Sub')}</span>
                 </button>
               </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="feed-open-workbench-btn"
+                onClick={() => {
+                  hapticTap(6);
+                  setWorkbenchMode('fast');
+                  setWorkbenchOpen(true);
+                }}
+                title={t('打开联邦搜索与 AI 深度调研工作台', 'Open Federated Search & Deep Research Workbench')}
+                className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2 py-1 text-[11px] font-semibold text-[var(--accent-text)] sp-press"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>{t('深度搜', 'Deep')}</span>
+              </button>
             )}
 
             <button
@@ -3256,6 +3302,28 @@ export function FeedPage() {
               <span>{t('未读', 'Unread')}</span>
             </button>
           </div>
+
+          {searchQuery.trim().length >= 2 && customSearchTemplates.length > 0 && (
+            <div
+              data-testid="feed-custom-search-templates"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+            >
+              <span className="shrink-0 text-[10px] font-semibold text-[var(--text-muted)]">
+                {t('外部检索：', 'External:')}
+              </span>
+              {customSearchTemplates.map((tpl) => (
+                <a
+                  key={tpl.id}
+                  href={buildCustomSearchUrl(tpl, searchQuery)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--surface-muted)]/70 px-2 py-0.5 text-[10.5px] font-semibold text-[var(--accent-text)] hover:border-[var(--accent)]"
+                >
+                  <span>{tpl.name} ↗</span>
+                </a>
+              ))}
+            </div>
+          )}
 
           {/* Hybrid Stork UX — Row 1: My Live Keyword Subscriptions + Quick Subscribe */}
           <div className="space-y-1.5">
@@ -3884,6 +3952,48 @@ export function FeedPage() {
           </div>
         )}
       </main>
+
+      {/* Federated Search & AI Deep Research Workbench */}
+      <SearchWorkbenchModal
+        open={workbenchOpen}
+        initialQuery={searchQuery}
+        initialMode={workbenchMode}
+        workspaceId={activeWorkspaceId}
+        discipline={activeWorkspace?.discipline ?? 'ai-cs'}
+        localPapers={rawWindowList}
+        onClose={() => setWorkbenchOpen(false)}
+        onOpenPaper={handleOpenPaper}
+        onPapersCached={() => {
+          void loadManifest(true, activeWorkspaceIdRef.current);
+        }}
+        onSaveSubscription={async (spec) => {
+          const wsId = activeWorkspaceIdRef.current;
+          const repo = getStudioRepositoryForWorkspace(wsId);
+          const terms = extractPositiveTerms(spec.query);
+          const label =
+            spec.query ||
+            (spec.authors[0] ? `作者:${spec.authors[0]}` : spec.journals[0] ? `期刊:${spec.journals[0]}` : spec.rawInput);
+          const res = await repo.execute({
+            type: 'upsert_topic',
+            input: {
+              label,
+              keywords: terms.length > 0 ? terms : spec.query ? [spec.query.toLowerCase()] : [],
+              query: spec.query || undefined,
+              authors: spec.authors.length > 0 ? spec.authors : undefined,
+              journals: spec.journals.length > 0 ? spec.journals : undefined,
+              liveFetch: true,
+              polarity: 'boost',
+              weight: 4.2,
+              color: 'cyan',
+              pinned: true,
+            },
+          });
+          if (res.ok && wsId === activeWorkspaceIdRef.current) {
+            setStudioProfile(res.value.snapshot);
+            showQuickToast(`已保存关键词订阅「${label}」`);
+          }
+        }}
+      />
 
       {/* Action Feedback Toast with Instant Undo */}
       {actionToast && (

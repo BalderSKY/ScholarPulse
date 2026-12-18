@@ -10,18 +10,29 @@ import {
   Download,
   ExternalLink,
   FileCode2,
+  Link2,
   Loader2,
   Plus,
   Radar,
   RefreshCw,
   RotateCcw,
   Rss,
+  Search,
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
-  FULLTEXT_AGGREGATOR_CATALOG,
+  addCustomSearchTemplate,
+  loadCustomSearchTemplates,
+  removeCustomSearchTemplate,
+  subscribeCustomSearchTemplates,
+  type CustomSearchTemplate,
+} from '../../lib/customSearchTemplates';
+import { getActiveWorkspaceId } from '../../studio/workspaceRepository';
+import {
+  getAggregatorsForDiscipline,
   getAggregatorDescriptor,
   getFullTextAggregatorConfig,
   resetFullTextAggregatorConfig,
@@ -130,11 +141,55 @@ export function SourcesPanel({
     getFullTextAggregatorConfig(),
   );
   const [aggExpanded, setAggExpanded] = useState(() => aggConfig.mode === 'custom');
+  const [showCrossDomainAgg, setShowCrossDomainAgg] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
+  const [sourceSearchQuery, setSourceSearchQuery] = useState('');
+  const [customTemplates, setCustomTemplates] = useState<CustomSearchTemplate[]>(() =>
+    loadCustomSearchTemplates(getActiveWorkspaceId()),
+  );
+  const [tplName, setTplName] = useState('');
+  const [tplUrl, setTplUrl] = useState('');
+  const [tplError, setTplError] = useState<string | null>(null);
 
   useEffect(() => subscribeAggregatorConfigChanges(setAggConfig), []);
+  useEffect(() => {
+    const refresh = () => setCustomTemplates(loadCustomSearchTemplates(getActiveWorkspaceId()));
+    refresh();
+    return subscribeCustomSearchTemplates(refresh);
+  }, []);
 
-  const enabledAggCount = aggConfig.priorityOrder.filter((id) =>
+  const filteredSources = sources.filter((src) => {
+    const q = sourceSearchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const desc = describeConfig(src).toLowerCase();
+    return (
+      src.name.toLowerCase().includes(q) ||
+      src.kind.toLowerCase().includes(q) ||
+      desc.includes(q)
+    );
+  });
+
+  const handleAddTemplate = () => {
+    setTplError(null);
+    try {
+      const next = addCustomSearchTemplate(getActiveWorkspaceId(), {
+        name: tplName,
+        urlTemplate: tplUrl,
+      });
+      setCustomTemplates(next);
+      setTplName('');
+      setTplUrl('');
+    } catch (err) {
+      setTplError(err instanceof Error ? err.message : '添加失败');
+    }
+  };
+
+  const domainAggIds = new Set(getAggregatorsForDiscipline(discipline).map((d) => d.id));
+  const visibleAggOrder = showCrossDomainAgg
+    ? aggConfig.priorityOrder
+    : aggConfig.priorityOrder.filter((id) => domainAggIds.has(id));
+
+  const enabledAggCount = visibleAggOrder.filter((id) =>
     aggConfig.mode === 'auto_best' ? true : aggConfig.enabled[id],
   ).length;
 
@@ -396,11 +451,15 @@ export function SourcesPanel({
               >
                 {aggConfig.mode === 'auto_best'
                   ? '自动选取最佳（默认）'
-                  : `自定义 · ${enabledAggCount}/${FULLTEXT_AGGREGATOR_CATALOG.length} 启用`}
+                  : `自定义 · ${enabledAggCount}/${visibleAggOrder.length} 启用`}
               </span>
             </div>
             <p className="mt-0.5 text-[11px] text-[var(--text-muted)] leading-relaxed">
-              打开文献时在 App 内免跳转直抓正文（XML / TeX / 开放 PDF），不跳转外部浏览器
+              {isGithub
+                ? '仅针对仓库关联论文启用 App 内直抓正文（项目 README 由 GitHub 直出，已隔离非开源领域源）'
+                : isMed
+                  ? '仅展示生物医学相关聚合源（Europe PMC / medRxiv / OpenAlex / OA 镜像），已隔离非医学源'
+                  : '仅展示 AI/CS 通用科研聚合源（arXiv / OpenAlex / S2 / OA 机构库），已隔离医学专属源'}
             </p>
           </div>
           <button
@@ -448,24 +507,33 @@ export function SourcesPanel({
             <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)]">
               <span>
                 {aggConfig.mode === 'auto_best'
-                  ? '当前由系统按响应速度与全文质量自动并行择优；切换任一开关将转为自定义模式'
+                  ? `当前领域已匹配 ${visibleAggOrder.length} 个聚合源；切换任一开关将转为自定义模式`
                   : '按以下优先顺序在 App 内依次尝试抓取全文'}
               </span>
-              {aggConfig.mode === 'custom' && (
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  data-testid="aggregator-reset-btn"
-                  onClick={handleResetAgg}
-                  className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)]"
+                  onClick={() => setShowCrossDomainAgg((v) => !v)}
+                  className="rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]"
                 >
-                  <RotateCcw className="w-2.5 h-2.5" />
-                  <span>恢复自动最佳</span>
+                  {showCrossDomainAgg ? '仅看本领域' : '展开跨领域'}
                 </button>
-              )}
+                {aggConfig.mode === 'custom' && (
+                  <button
+                    type="button"
+                    data-testid="aggregator-reset-btn"
+                    onClick={handleResetAgg}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)]"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" />
+                    <span>恢复自动最佳</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="space-y-1.5">
-              {aggConfig.priorityOrder.map((id, idx) => {
+              {visibleAggOrder.map((id, idx) => {
                 const desc = getAggregatorDescriptor(id);
                 const active = aggConfig.mode === 'auto_best' ? true : Boolean(aggConfig.enabled[id]);
                 const capClass =
@@ -519,7 +587,7 @@ export function SourcesPanel({
                               type="button"
                               aria-label={`下移 ${desc.name}`}
                               data-testid={`aggregator-down-${id}`}
-                              disabled={idx === aggConfig.priorityOrder.length - 1}
+                              disabled={idx === visibleAggOrder.length - 1}
                               onClick={() => handleMoveAgg(id, 1)}
                               className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--text-secondary)] disabled:opacity-30"
                             >
@@ -1000,9 +1068,104 @@ export function SourcesPanel({
         </div>
       )}
 
+      {/* Searchable Source Filter */}
+      <div className="relative">
+        <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+        <input
+          type="text"
+          data-testid="sources-search-input"
+          value={sourceSearchQuery}
+          onChange={(e) => setSourceSearchQuery(e.target.value)}
+          placeholder={`搜索本空间信源（共 ${sources.length} 个，按名称 / 类型 / URL 过滤）...`}
+          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-8 pr-8 py-2 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+        />
+        {sourceSearchQuery && (
+          <button
+            type="button"
+            onClick={() => setSourceSearchQuery('')}
+            aria-label="清空信源搜索"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text)]"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Custom External Search Templates (BYO HTTPS URL Templates) */}
+      <div
+        data-testid="custom-search-templates-panel"
+        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text)]">
+            <Link2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>自定义外部检索源模板 ({customTemplates.length})</span>
+          </div>
+          <span className="text-[10px] text-[var(--text-muted)]">
+            支持任意 HTTPS 检索站，在主页搜索栏一键直达
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5">
+          <input
+            type="text"
+            data-testid="sources-custom-tpl-name"
+            value={tplName}
+            onChange={(e) => setTplName(e.target.value)}
+            placeholder="源名称（如 图书馆/PubScholar）"
+            className="sm:col-span-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+          />
+          <input
+            type="url"
+            data-testid="sources-custom-tpl-url"
+            value={tplUrl}
+            onChange={(e) => setTplUrl(e.target.value)}
+            placeholder="https://example.org/search?q={query}"
+            className="sm:col-span-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-mono text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+          />
+          <button
+            type="button"
+            data-testid="sources-custom-tpl-add"
+            disabled={!tplUrl.trim()}
+            onClick={handleAddTemplate}
+            className="inline-flex items-center justify-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-xs font-bold text-[#05101a] disabled:opacity-40"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>添加</span>
+          </button>
+        </div>
+        {tplError && <p className="text-[11px] text-rose-400">{tplError}</p>}
+        {customTemplates.length > 0 && (
+          <div className="space-y-1">
+            {customTemplates.map((tpl) => (
+              <div
+                key={tpl.id}
+                className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 px-2.5 py-1.5 text-[11px]"
+              >
+                <div className="min-w-0 truncate">
+                  <span className="font-semibold text-[var(--text)]">{tpl.name}</span>
+                  <span className="ml-2 font-mono text-[10px] text-[var(--text-muted)]">
+                    {tpl.urlTemplate}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCustomTemplates(removeCustomSearchTemplate(getActiveWorkspaceId(), tpl.id))
+                  }
+                  className="shrink-0 text-rose-400 hover:text-rose-300"
+                  aria-label={`删除 ${tpl.name}`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Source Cards */}
       <div className="space-y-2">
-        {sources.map((src) => {
+        {filteredSources.map((src) => {
           const badge = KIND_BADGE[src.kind];
           const accessTier = classifySourceAccessTier(src);
           const accessBadge = ACCESS_TIER_BADGE[accessTier];

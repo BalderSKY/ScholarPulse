@@ -1,3 +1,5 @@
+import type { DisciplineId } from '../types/paper';
+
 export type FullTextAggregatorId =
   | 'europe_pmc'
   | 'openalex'
@@ -25,6 +27,7 @@ export interface FullTextAggregatorDescriptor {
   badgeEn: string;
   descZh: string;
   descEn: string;
+  domains: readonly DisciplineId[];
   defaultEnabled: boolean;
 }
 
@@ -39,6 +42,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'In-App XML/PDF',
     descZh: 'PMC 欧洲镜像与医学开源全文，优先直拉结构化 JATS XML 与免费 PDF',
     descEn: 'European PMC mirror with structured JATS XML & OA PDF extraction',
+    domains: ['medicine'],
     defaultEnabled: true,
   },
   {
@@ -51,6 +55,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'In-App OA PDF',
     descZh: '2.5 亿开源学术图谱，按 DOI/PMID/标题自动反查合法免费 PDF',
     descEn: '250M+ open scholarly graph locating legal OA PDFs by DOI/PMID/title',
+    domains: ['ai-cs', 'medicine', 'github-radar'],
     defaultEnabled: true,
   },
   {
@@ -63,6 +68,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'In-App DOI OA',
     descZh: '通过 DOI 合法抓取高校机构知识库与期刊网站的免费开源 PDF',
     descEn: 'Finds legal institutional repository & journal OA PDFs via DOI',
+    domains: ['ai-cs', 'medicine'],
     defaultEnabled: true,
   },
   {
@@ -75,6 +81,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'In-App Graph',
     descZh: 'S2 学术图谱关联 arXiv / PMC ID 并提取开放 PDF',
     descEn: 'Resolves arXiv/PMC cross-IDs and openAccessPdf links in-app',
+    domains: ['ai-cs', 'medicine', 'github-radar'],
     defaultEnabled: true,
   },
   {
@@ -87,6 +94,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'In-App Repo',
     descZh: '全球最大开放获取论文聚合引擎，自动拉取高校与研究机构开源 PDF/全文',
     descEn: 'Global open-access repository aggregator for PDF & full text',
+    domains: ['ai-cs', 'medicine'],
     defaultEnabled: true,
   },
   {
@@ -99,6 +107,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'In-App TeX/HTML',
     descZh: '优先抓取 ar5iv 网页全文、LaTeX 源码包或直解析 PDF',
     descEn: 'Fetches ar5iv HTML, LaTeX source archives, or direct PDF in-app',
+    domains: ['ai-cs', 'github-radar'],
     defaultEnabled: true,
   },
   {
@@ -111,6 +120,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'In-App XML',
     descZh: '直连 CSHL 官方 API 提取临床与基础医学预印本 JATS XML 全文',
     descEn: 'Fetches clinical & life-science preprint JATS XML via official API',
+    domains: ['medicine'],
     defaultEnabled: true,
   },
   {
@@ -123,6 +133,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'In-App Probe',
     descZh: '国内主流科技与医药卫生预印本，支持 App 内探测开放 PDF 全文',
     descEn: 'CAS open preprints incl. medicine; probes open PDFs in-app',
+    domains: ['ai-cs', 'medicine'],
     defaultEnabled: true,
   },
   {
@@ -135,6 +146,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'CN OA Index',
     descZh: '中科院文献情报中心公益学术平台，未命中直抓时一键复制词直达',
     descEn: 'CAS public scholarly platform for Chinese & international OA papers',
+    domains: ['ai-cs', 'medicine'],
     defaultEnabled: true,
   },
   {
@@ -147,6 +159,7 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'NSFC OA',
     descZh: '国家自然科学基金资助成果基础研究知识库（ir.nsfc.gov.cn）',
     descEn: 'National Natural Science Foundation open research repository',
+    domains: ['ai-cs', 'medicine'],
     defaultEnabled: true,
   },
   {
@@ -159,9 +172,16 @@ export const FULLTEXT_AGGREGATOR_CATALOG: readonly FullTextAggregatorDescriptor[
     badgeEn: 'CN Biomed',
     descZh: '医科院中国生物医学文献服务系统，用于中文医学题录与 OA 检索',
     descEn: 'CAMS Chinese biomedical literature service',
+    domains: ['medicine'],
     defaultEnabled: true,
   },
 ] as const;
+
+export function getAggregatorsForDiscipline(
+  discipline: DisciplineId,
+): readonly FullTextAggregatorDescriptor[] {
+  return FULLTEXT_AGGREGATOR_CATALOG.filter((item) => item.domains.includes(discipline));
+}
 
 export const DEFAULT_AGGREGATOR_ORDER: FullTextAggregatorId[] = FULLTEXT_AGGREGATOR_CATALOG.map(
   (item) => item.id,

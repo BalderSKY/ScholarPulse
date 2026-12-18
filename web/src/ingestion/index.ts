@@ -40,6 +40,7 @@ export {
   createDefaultAggregatorConfig,
   DEFAULT_AGGREGATOR_ORDER,
   FULLTEXT_AGGREGATOR_CATALOG,
+  getAggregatorsForDiscipline,
   getAggregatorDescriptor,
   getFullTextAggregatorConfig,
   IN_APP_CAPABLE_AGGREGATORS,

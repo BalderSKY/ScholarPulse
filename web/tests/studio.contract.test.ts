@@ -1988,8 +1988,10 @@ test('CarbonAuditRegressions: permission case bypass, XSS URLs, PubMed Reference
 });
 
 test('v3.3 CapabilityRegistry & DeclarativeUiProtocol: SSOT risk tiers, secret guards & XSS sanitization', () => {
-  // 1. All 19 capabilities registered, unknown fails closed to L3_HIGH_RISK
-  assert.equal(ALL_CAPABILITY_NAMES.length, 19);
+  // 1. All 21 capabilities registered, unknown fails closed to L3_HIGH_RISK
+  assert.equal(ALL_CAPABILITY_NAMES.length, 21);
+  assert.equal(resolveCapabilityRiskTier('federated_deep_search', { query: 'GLP-1' }), 'L0_READ');
+  assert.equal(resolveCapabilityRiskTier('citation_snowball', { title: 'Attention' }), 'L0_READ');
   assert.equal(resolveCapabilityRiskTier('fetch_web_images', { action: 'extract_from_url' }), 'L0_READ');
   assert.equal(resolveCapabilityRiskTier('fetch_web_images', { action: 'search_open_media' }), 'L0_READ');
   assert.equal(resolveCapabilityRiskTier('manage_lab', { action: 'upsert' }), 'L3_HIGH_RISK');
