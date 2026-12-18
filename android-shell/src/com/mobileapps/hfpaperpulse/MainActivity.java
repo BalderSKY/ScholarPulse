@@ -2,6 +2,8 @@ package com.mobileapps.hfpaperpulse;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -11,6 +13,8 @@ import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -19,10 +23,16 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.text.TextUtils;
 import android.util.Log;
+import android.util.TypedValue;
+import android.view.Display;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -33,7 +43,12 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
+import org.json.JSONArray;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -82,21 +97,32 @@ public class MainActivity extends Activity {
             "ar5iv.labs.arxiv.org",
             "api.semanticscholar.org",
             "translate.googleapis.com",
+            "clients5.google.com",
             "api.mymemory.translated.net"
     ));
 
     private static final Set<String> ALLOWED_POST_HOSTS = new HashSet<>(Arrays.asList(
             "api-free.deepl.com",
             "api.deepl.com",
-            "translate.googleapis.com"
+            "translate.googleapis.com",
+            "clients5.google.com"
     ));
 
+    private FrameLayout rootLayout;
     private WebView webView;
+    private LinearLayout mirrorOverlay;
+    private WebView mirrorWebView;
+    private TextView mirrorTitleView;
+    private LinearLayout mirrorTabRow;
+    private ProgressBar mirrorProgressBar;
+    private String mirrorCopyQuery = "";
     private volatile boolean useLiveServer = false;
     private ValueCallback<Uri[]> filePathCallback;
     private final Semaphore feedProxySemaphore = new Semaphore(8);
     private final ExecutorService localLlmExecutor = Executors.newFixedThreadPool(4);
     private final ConcurrentHashMap<String, HttpURLConnection> activeLocalLlmConns = new ConcurrentHashMap<>();
+    private final ExecutorService httpProxyExecutor = Executors.newFixedThreadPool(4);
+    private final ConcurrentHashMap<String, HttpURLConnection> activeHttpProxyConns = new ConcurrentHashMap<>();
 
     private static boolean isPrivateLanIpv4(String host) {
         if (host == null) return false;
@@ -197,6 +223,43 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void emitAsyncHttpProxyResult(String reqId, String payloadJson) {
+        final String js = "window.__paperPulseHttpProxyEvent && window.__paperPulseHttpProxyEvent("
+                + quoteJsonString(reqId) + "," + quoteJsonString(payloadJson) + ");";
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    // WHY: Xiaomi HyperOS / Android LTPO displays throttle WebView activities to 60Hz unless
+    // the window explicitly requests the highest supported display mode matching native resolution.
+    private void requestHighRefreshRate() {
+        try {
+            Display display = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                    ? getDisplay()
+                    : getWindowManager().getDefaultDisplay();
+            if (display == null) return;
+            Display.Mode current = display.getMode();
+            Display.Mode best = current;
+            for (Display.Mode mode : display.getSupportedModes()) {
+                if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                        && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                        && mode.getRefreshRate() > best.getRefreshRate()) {
+                    best = mode;
+                }
+            }
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredDisplayModeId = best.getModeId();
+            lp.preferredRefreshRate = best.getRefreshRate();
+            getWindow().setAttributes(lp);
+            Log.i(TAG, "Requested display mode " + best.getModeId() + " @ " + best.getRefreshRate() + "Hz");
+        } catch (Exception e) {
+            Log.w(TAG, "requestHighRefreshRate failed", e);
+        }
+    }
+
     private boolean isDebugBuild() {
         return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
@@ -223,6 +286,7 @@ public class MainActivity extends Activity {
         }
 
         FrameLayout root = new FrameLayout(this);
+        rootLayout = root;
         root.setBackgroundColor(Color.parseColor("#f4f7fb"));
 
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -251,6 +315,7 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
         setContentView(root);
+        requestHighRefreshRate();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController controller = getWindow().getInsetsController();
@@ -272,6 +337,344 @@ public class MainActivity extends Activity {
             Log.i(TAG, "Mode: " + (reachable ? "LIVE_PROXY (127.0.0.1:4173)" : "OFFLINE_BUNDLED (assets/www)"));
             runOnUiThread(() -> webView.loadUrl(APP_ORIGIN + "/" + initialHash));
         }).start();
+    }
+
+    private int dp(int value) {
+        return Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
+    private void copyToClipboardWithToast(String text, String toastLabel) {
+        if (text == null || text.trim().isEmpty()) return;
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("ScholarPulse Query", text.trim()));
+                Toast.makeText(this, toastLabel, Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "copyToClipboard failed", e);
+        }
+    }
+
+    private void emitMirrorImportUrl(String url) {
+        if (url == null || url.isEmpty() || webView == null) return;
+        final String js = "window.__paperPulseImportMirrorUrl && window.__paperPulseImportMirrorUrl("
+                + quoteJsonString(url) + ");";
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private void emitMirrorImportHtml(String url, String title, String html) {
+        if (html == null || html.isEmpty() || webView == null) return;
+        final String js = "window.__paperPulseImportMirrorHtml && window.__paperPulseImportMirrorHtml("
+                + quoteJsonString(url == null ? "" : url) + ","
+                + quoteJsonString(title == null ? "" : title) + ","
+                + quoteJsonString(html) + ");";
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    /**
+     * Extracts the live rendered DOM HTML from mirrorWebView (already past JS/TLS rendering)
+     * and passes it directly back to ReaderPage for native Markdown + TOC conversion.
+     */
+    private void extractRenderedMirrorDomToReader() {
+        if (mirrorWebView == null) return;
+        final String currentUrl = mirrorWebView.getUrl();
+        final String currentTitle = mirrorWebView.getTitle();
+        if (currentUrl == null || !currentUrl.startsWith("https://")) {
+            Toast.makeText(this, "当前页面尚未加载完成", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // If already on a PDF URL, route straight to binary PDF parser
+        if (currentUrl.toLowerCase(Locale.US).matches(".*\\.pdf(?:[?#].*)?$")) {
+            closeMirrorOverlay();
+            emitMirrorImportUrl(currentUrl);
+            Toast.makeText(this, "正在解析 PDF 正文与目录…", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String extractJs = "(function(){try{"
+                + "var root=document.querySelector('article,main,[role=\"main\"],.article-body,.hlFld-Fulltext,#fulltext,.fulltext-view')||document.body;"
+                + "if(!root)return '';"
+                + "var clone=root.cloneNode(true);"
+                + "var junk=clone.querySelectorAll('script,style,noscript,iframe,nav,footer,header,.cookie,.banner,.ads');"
+                + "for(var i=0;i<junk.length;i++){junk[i].remove();}"
+                + "return (clone.innerHTML||'').slice(0,900000);"
+                + "}catch(e){return '';}})()";
+        mirrorWebView.evaluateJavascript(extractJs, rawJson -> {
+            String html = "";
+            if (rawJson != null && !rawJson.equals("null") && rawJson.length() >= 2) {
+                try {
+                    html = new JSONArray("[" + rawJson + "]").optString(0, "");
+                } catch (Exception ignored) {
+                }
+            }
+            closeMirrorOverlay();
+            if (html.trim().length() >= 300) {
+                emitMirrorImportHtml(currentUrl, currentTitle, html);
+                Toast.makeText(this, "正在导入正文与目录至 App 原生排版…", Toast.LENGTH_SHORT).show();
+            } else {
+                emitMirrorImportUrl(currentUrl);
+                Toast.makeText(this, "正在通过 URL 解析该页正文…", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void ensureMirrorOverlay() {
+        if (mirrorOverlay != null || rootLayout == null) return;
+
+        mirrorOverlay = new LinearLayout(this);
+        mirrorOverlay.setOrientation(LinearLayout.VERTICAL);
+        mirrorOverlay.setBackgroundColor(Color.parseColor("#ffffff"));
+        mirrorOverlay.setVisibility(View.GONE);
+        mirrorOverlay.setClickable(true);
+        mirrorOverlay.setFocusable(true);
+
+        // Top action bar
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setBackgroundColor(Color.parseColor("#0f172a"));
+        topBar.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+        TextView backBtn = new TextView(this);
+        backBtn.setText("← 精读");
+        backBtn.setTextColor(Color.WHITE);
+        backBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        backBtn.setTypeface(null, Typeface.BOLD);
+        backBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable backBg = new GradientDrawable();
+        backBg.setColor(Color.parseColor("#1e293b"));
+        backBg.setCornerRadius(dp(8));
+        backBtn.setBackground(backBg);
+        backBtn.setOnClickListener(v -> closeMirrorOverlay());
+        topBar.addView(backBtn);
+
+        mirrorTitleView = new TextView(this);
+        mirrorTitleView.setText("开源聚合阅读");
+        mirrorTitleView.setTextColor(Color.parseColor("#e2e8f0"));
+        mirrorTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        mirrorTitleView.setSingleLine(true);
+        mirrorTitleView.setEllipsize(TextUtils.TruncateAt.END);
+        mirrorTitleView.setPadding(dp(8), 0, dp(8), 0);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        topBar.addView(mirrorTitleView, titleLp);
+
+        TextView copyBtn = new TextView(this);
+        copyBtn.setText("复制词");
+        copyBtn.setTextColor(Color.parseColor("#cbd5e1"));
+        copyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        copyBtn.setPadding(dp(9), dp(6), dp(9), dp(6));
+        GradientDrawable copyBg = new GradientDrawable();
+        copyBg.setColor(Color.parseColor("#1e293b"));
+        copyBg.setCornerRadius(dp(8));
+        copyBtn.setBackground(copyBg);
+        copyBtn.setOnClickListener(v ->
+                copyToClipboardWithToast(mirrorCopyQuery, "已复制检索词，可直接在页面搜索框粘贴"));
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        copyLp.setMarginEnd(dp(6));
+        topBar.addView(copyBtn, copyLp);
+
+        TextView importBtn = new TextView(this);
+        importBtn.setText("提取正文与目录");
+        importBtn.setTextColor(Color.WHITE);
+        importBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        importBtn.setTypeface(null, Typeface.BOLD);
+        importBtn.setPadding(dp(11), dp(6), dp(11), dp(6));
+        GradientDrawable importBg = new GradientDrawable();
+        importBg.setColor(Color.parseColor("#059669"));
+        importBg.setCornerRadius(dp(8));
+        importBtn.setBackground(importBg);
+        importBtn.setOnClickListener(v -> extractRenderedMirrorDomToReader());
+        topBar.addView(importBtn);
+        mirrorOverlay.addView(topBar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // Horizontal mirror switcher strip
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.setBackgroundColor(Color.parseColor("#1e293b"));
+        tabScroll.setPadding(dp(8), dp(6), dp(8), dp(6));
+        mirrorTabRow = new LinearLayout(this);
+        mirrorTabRow.setOrientation(LinearLayout.HORIZONTAL);
+        mirrorTabRow.setGravity(Gravity.CENTER_VERTICAL);
+        tabScroll.addView(mirrorTabRow);
+        mirrorOverlay.addView(tabScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // Thin loading progress bar
+        mirrorProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        mirrorProgressBar.setMax(100);
+        mirrorProgressBar.setProgress(0);
+        mirrorProgressBar.setVisibility(View.GONE);
+        mirrorOverlay.addView(mirrorProgressBar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
+
+        // Embedded mirror WebView (bypasses X-Frame-Options while staying 100% inside ScholarPulse)
+        mirrorWebView = new WebView(this);
+        WebSettings ms = mirrorWebView.getSettings();
+        ms.setJavaScriptEnabled(true);
+        ms.setDomStorageEnabled(true);
+        ms.setBuiltInZoomControls(true);
+        ms.setDisplayZoomControls(false);
+        ms.setUseWideViewPort(true);
+        ms.setLoadWithOverviewMode(true);
+        ms.setAllowFileAccess(false);
+        ms.setAllowContentAccess(false);
+        ms.setUserAgentString("Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
+
+        mirrorWebView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                if (mirrorProgressBar == null) return;
+                if (newProgress >= 100) {
+                    mirrorProgressBar.setVisibility(View.GONE);
+                } else {
+                    mirrorProgressBar.setVisibility(View.VISIBLE);
+                    mirrorProgressBar.setProgress(newProgress);
+                }
+            }
+
+            @Override
+            public void onReceivedTitle(WebView view, String title) {
+                if (mirrorTitleView != null && title != null && !title.trim().isEmpty()) {
+                    mirrorTitleView.setText(title.trim());
+                }
+            }
+        });
+
+        mirrorWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri == null) return true;
+                String scheme = uri.getScheme();
+                if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+                    return true;
+                }
+                String urlStr = uri.toString();
+                if (urlStr.toLowerCase(Locale.US).matches(".*\\.pdf(?:[?#].*)?$")) {
+                    closeMirrorOverlay();
+                    emitMirrorImportUrl(urlStr);
+                    Toast.makeText(MainActivity.this, "检测到 PDF，正在转入 App 内双语精读…", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (mirrorTitleView != null && url != null) {
+                    try {
+                        String host = new URL(url).getHost();
+                        if (host != null && !host.isEmpty()) {
+                            mirrorTitleView.setText(host);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        });
+
+        mirrorWebView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+            if (url != null && url.startsWith("https://")
+                    && ((mimetype != null && mimetype.toLowerCase(Locale.US).contains("pdf"))
+                    || url.toLowerCase(Locale.US).contains(".pdf"))) {
+                closeMirrorOverlay();
+                emitMirrorImportUrl(url);
+                Toast.makeText(MainActivity.this, "已捕获 PDF，正在转入 App 内精读…", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        mirrorOverlay.addView(mirrorWebView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        rootLayout.addView(mirrorOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private void openMirrorOverlay(final String initialUrl, final String tabsJson, final String copyQuery) {
+        if (initialUrl == null || !isPublicHttpsFeedUrl(initialUrl)) {
+            return;
+        }
+        runOnUiThread(() -> {
+            ensureMirrorOverlay();
+            if (mirrorOverlay == null || mirrorWebView == null || mirrorTabRow == null) return;
+            mirrorCopyQuery = copyQuery == null ? "" : copyQuery.trim();
+            mirrorTabRow.removeAllViews();
+
+            try {
+                JSONArray arr = new JSONArray(tabsJson == null ? "[]" : tabsJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject item = arr.optJSONObject(i);
+                    if (item == null) continue;
+                    final String name = item.optString("name", "");
+                    final String tabUrl = item.optString("url", "");
+                    final boolean copyOnTap = item.optBoolean("copyQueryOnTap", false);
+                    if (name.isEmpty() || !isPublicHttpsFeedUrl(tabUrl)) continue;
+
+                    TextView chip = new TextView(this);
+                    chip.setText(name);
+                    chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                    chip.setTypeface(null, Typeface.BOLD);
+                    boolean isInitial = tabUrl.equals(initialUrl);
+                    chip.setTextColor(isInitial ? Color.WHITE : Color.parseColor("#cbd5e1"));
+                    chip.setPadding(dp(10), dp(5), dp(10), dp(5));
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setColor(isInitial ? Color.parseColor("#0284c7") : Color.parseColor("#334155"));
+                    bg.setCornerRadius(dp(14));
+                    chip.setBackground(bg);
+
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    lp.setMarginEnd(dp(6));
+                    chip.setOnClickListener(v -> {
+                        for (int j = 0; j < mirrorTabRow.getChildCount(); j++) {
+                            View child = mirrorTabRow.getChildAt(j);
+                            if (child instanceof TextView) {
+                                TextView tv = (TextView) child;
+                                boolean sel = (child == v);
+                                tv.setTextColor(sel ? Color.WHITE : Color.parseColor("#cbd5e1"));
+                                GradientDrawable g = new GradientDrawable();
+                                g.setColor(sel ? Color.parseColor("#0284c7") : Color.parseColor("#334155"));
+                                g.setCornerRadius(dp(14));
+                                tv.setBackground(g);
+                            }
+                        }
+                        if (copyOnTap && !mirrorCopyQuery.isEmpty()) {
+                            copyToClipboardWithToast(mirrorCopyQuery, "已复制检索词，可在 " + name + " 直接粘贴");
+                        }
+                        mirrorWebView.loadUrl(tabUrl);
+                    });
+                    mirrorTabRow.addView(chip, lp);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to parse mirror tabs JSON", e);
+            }
+
+            mirrorOverlay.setVisibility(View.VISIBLE);
+            mirrorOverlay.bringToFront();
+            mirrorWebView.loadUrl(initialUrl);
+        });
+    }
+
+    private void closeMirrorOverlay() {
+        runOnUiThread(() -> {
+            if (mirrorOverlay != null) {
+                mirrorOverlay.setVisibility(View.GONE);
+            }
+            if (mirrorWebView != null) {
+                mirrorWebView.stopLoading();
+            }
+        });
     }
 
     @Override
@@ -644,8 +1047,8 @@ public class MainActivity extends Activity {
             for (int redirects = 0; redirects < 6; redirects++) {
                 HttpURLConnection conn = (HttpURLConnection) new URL(currentUrl).openConnection();
                 conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(20000);
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(12000);
                 conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 ScholarPulse/3.5");
                 conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf;q=0.9,image/webp,image/png,image/jpeg,image/gif;q=0.8,application/json;q=0.8,*/*;q=0.7");
                 conn.setRequestProperty("Accept-Language", "en-US,en;q=0.9,zh-CN;q=0.8");
@@ -950,8 +1353,8 @@ public class MainActivity extends Activity {
                     conn = (HttpURLConnection) new URL(currentUrl).openConnection();
                     conn.setInstanceFollowRedirects(false);
                     conn.setRequestMethod(safeMethod);
-                    conn.setConnectTimeout(10000);
-                    conn.setReadTimeout(12000);
+                    conn.setConnectTimeout(6000);
+                    conn.setReadTimeout(10000);
                     conn.setRequestProperty("User-Agent", "ScholarPulse/3.6 (Android)");
                     if (headersJson != null && !headersJson.trim().isEmpty()) {
                         try {
@@ -1086,6 +1489,46 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void startAsyncHttpProxy(
+                String reqId,
+                String kind,
+                String method,
+                String targetUrl,
+                String contentType,
+                String headersOrAuth,
+                String body
+        ) {
+            final String safeReqId = (reqId == null ? "" : reqId).replaceAll("[^a-zA-Z0-9_-]", "");
+            if (safeReqId.isEmpty()) return;
+            // WHY: Synchronous @JavascriptInterface network calls freeze WebView's JS main thread and
+            // touch/scroll input for the entire HTTP roundtrip (measured 7.5s freeze on live feed translation).
+            httpProxyExecutor.submit(() -> {
+                String resJson;
+                try {
+                    if ("push".equals(kind)) {
+                        resJson = proxyPushRequest(method, targetUrl, contentType, headersOrAuth, body);
+                    } else {
+                        resJson = proxyPost(targetUrl, contentType, headersOrAuth, body);
+                    }
+                } catch (Exception e) {
+                    resJson = "{\"status\":502,\"error\":" + quoteJson(String.valueOf(e.getMessage())) + "}";
+                } finally {
+                    activeHttpProxyConns.remove(safeReqId);
+                }
+                emitAsyncHttpProxyResult(safeReqId, resJson);
+            });
+        }
+
+        @JavascriptInterface
+        public void cancelAsyncHttpProxy(String reqId) {
+            final String safeReqId = (reqId == null ? "" : reqId).replaceAll("[^a-zA-Z0-9_-]", "");
+            final HttpURLConnection conn = activeHttpProxyConns.remove(safeReqId);
+            if (conn != null) {
+                httpProxyExecutor.submit(conn::disconnect);
+            }
+        }
+
+        @JavascriptInterface
         public String proxyPost(String targetUrl, String contentType, String authHeader, String body) {
             try {
                 URL parsed = new URL(targetUrl);
@@ -1097,9 +1540,13 @@ public class MainActivity extends Activity {
                 conn.setInstanceFollowRedirects(false);
                 conn.setRequestMethod("POST");
                 conn.setDoOutput(true);
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(20000);
-                conn.setRequestProperty("User-Agent", "HF-PaperPulse/3.2 (Android)");
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(12000);
+                // WHY: Google Translate endpoints aggressively 429 custom non-browser User-Agent strings.
+                String ua = (host.endsWith("google.com") || host.endsWith("googleapis.com"))
+                        ? "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                        : "HF-PaperPulse/3.7 (Android)";
+                conn.setRequestProperty("User-Agent", ua);
                 String safeCt = (contentType == null || contentType.isEmpty())
                         ? "application/json"
                         : contentType.replaceAll("[\\r\\n]+", "");
@@ -1174,6 +1621,20 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean openInAppMirror(String initialUrl, String tabsJson, String copyQuery) {
+            if (initialUrl == null || !isPublicHttpsFeedUrl(initialUrl)) {
+                return false;
+            }
+            openMirrorOverlay(initialUrl, tabsJson, copyQuery);
+            return true;
+        }
+
+        @JavascriptInterface
+        public void closeInAppMirror() {
+            closeMirrorOverlay();
+        }
+
+        @JavascriptInterface
         public String saveFile(String rawFilename, String mime, String content) {
             String safeName = (rawFilename == null ? "export.txt" : rawFilename)
                     .replaceAll("[^a-zA-Z0-9._\\-\\u4e00-\\u9fa5]", "_");
@@ -1231,6 +1692,14 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && mirrorOverlay != null && mirrorOverlay.getVisibility() == View.VISIBLE) {
+            if (mirrorWebView != null && mirrorWebView.canGoBack()) {
+                mirrorWebView.goBack();
+            } else {
+                closeMirrorOverlay();
+            }
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && webView != null) {
             // Let open full-screen / half-screen overlays (e.g., Floating Chat, Skill Board) intercept Back first
             webView.evaluateJavascript(
@@ -1261,6 +1730,17 @@ public class MainActivity extends Activity {
         }
         activeLocalLlmConns.clear();
         localLlmExecutor.shutdownNow();
+        for (HttpURLConnection conn : activeHttpProxyConns.values()) {
+            try {
+                conn.disconnect();
+            } catch (Exception ignored) {
+            }
+        }
+        activeHttpProxyConns.clear();
+        httpProxyExecutor.shutdownNow();
+        if (mirrorWebView != null) {
+            mirrorWebView.destroy();
+        }
         if (webView != null) {
             webView.destroy();
         }

@@ -21,7 +21,7 @@ ScholarPulse 将每日 **arXiv**、**PubMed** 与 **GitHub** 开源前沿转化�
 | 核心界面 | 你能直接做什么 |
 | --- | --- |
 | **多学科战术情报流** | 在完全隔离的 **AI / CS**、**生物医学 / 临床循证**、**GitHub 开源雷达** 或自定义空间间秒切，实时调节 5 因子排序权重、一键屏蔽噪音标签并同步多源更新。 |
-| **双语对照 + KaTeX 精读** | 在顶栏或底部「排版」弹层随时切换 **原文 / 双语对照 / 纯中文** 与翻译引擎（**免 Key 机翻 / DeepL / BYOK**），自动保护公式、代码与引用。 |
+| **双语对照 + KaTeX 精读** | 移动端全屏宽中英等对比度双语卡片、0ms 目录直达跳转与双路视口抢占翻译；所有翻译、全文镜像与工具统一收纳在底部 3 页签「排版」控制中心，正文画布零干扰。 |
 | **AI 前置技能树** | 基于论文正文与引用反推多层级前置依赖 DAG，支持节点下钻、掌握度打卡、流式因果讲解与 SVG / Markdown 导出。 |
 | **悬浮指挥窗 + 技能气泡板** | 支持悬浮球 / 半屏伴随 / 全屏深聊自由拖拽；**长按发送键**呼出 19 项技能气泡（思维导图、流程图、图表、安全 SVG、联网搜图、本地检索与界面直控）。 |
 
@@ -36,8 +36,8 @@ ScholarPulse 将每日 **arXiv**、**PubMed** 与 **GitHub** 开源前沿转化�
 </p>
 
 - **任意入口直接导入**：支持粘贴 arXiv 链接/编号、DOI、PubMed PMID / PMCID、OpenReview 链接、GitHub 仓库，或直接选取本地 `.pdf` / `.tex` / `.md` / `.txt` / `.html` 文件。
-- **优先检索合法开放全文**：自动分级探测并转换 HF Markdown、arXiv HTML/ar5iv、arXiv `.tar.gz` LaTeX 源码、Europe PMC JATS XML 及原生 PDF（支持 ToUnicode CMap 与 Form XObject）。
-- **干净无乱码的双语体验**：内置免 Key 神经机翻（Google NMT + MyMemory 自动容灾），可选 DeepL（支持 `:fx` 免费版）或任意 OpenAI 兼容模型；内置完整字节流 UTF-8/GZIP 解码与历史乱码自动过滤。
+- **可配置 11 源合法 OA 聚合与原生提取**：默认「自动选取最佳」，覆盖 Europe PMC、OpenAlex、Unpaywall、CORE v3、Semantic Scholar、arXiv/ar5iv/TeX、medRxiv/bioRxiv、ChinaXiv、PubScholar、NSFC-OR 与 SinoMed，并支持内置网页一键提取正文与目录覆写为 App 原生排版。
+- **快而干净的双语体验**：批量免 Key 神经机翻（多节点自动容灾 + 429 冷却熔断）、可选 DeepL（支持 `:fx` 免费版）或任意 OpenAI 兼容模型；支持跳章节即时抢占的双路并发翻译与乱码自动清洗。
 
 ---
 
@@ -47,7 +47,7 @@ ScholarPulse 将每日 **arXiv**、**PubMed** 与 **GitHub** 开源前沿转化�
 
 ### 方式一 · 直接安装 Android APK（手机推荐）
 
-前往 **[GitHub Releases](https://github.com/BalderSKY/ScholarPulse/releases/latest)** 下载最新版 `ScholarPulse-v3.7.14.apk`，直接安装（支持 Android 8.0+ / API 26+）。
+前往 **[GitHub Releases](https://github.com/BalderSKY/ScholarPulse/releases/latest)** 下载正式签名版 `ScholarPulse-v3.7.29-release.apk`（v2+v3 正式签名、非调试包、默认强制 HTTPS），直接安装（支持 Android 8.0+ / API 26+）。
 
 ### 方式二 · 打开在线 PWA 预览站
 

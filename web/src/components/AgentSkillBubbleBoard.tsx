@@ -145,7 +145,7 @@ export function AgentSkillBubbleBoard({
 
       {/* Skill Bubble Orbs Grid */}
       <div className="grid grid-cols-4 gap-2 p-2.5 bg-[var(--bg)]/45">
-        {bubbles.map((skill) => {
+        {bubbles.map((skill, idx) => {
           const hovered = hoveredSkillId === skill.id;
           const styles = ORB_ACCENT_STYLES[skill.category];
           const execPreview = resolveSkillExecution(skill, currentInput);
@@ -157,12 +157,13 @@ export function AgentSkillBubbleBoard({
               data-skill-bubble-id={skill.id}
               data-testid={`skill-bubble-${skill.id}`}
               onClick={() => onSelectSkill(skill)}
-              className={`group relative flex flex-col items-center justify-center gap-1 rounded-2xl border px-1.5 py-2 text-center transition-all duration-150 ${
+              style={{ animationDelay: `${idx * 22}ms` }}
+              className={`sp-bubble-pop group relative flex flex-col items-center justify-center gap-1 rounded-2xl border px-1.5 py-2 text-center transition-[transform,box-shadow,background-color,border-color] duration-150 ${
                 styles.ring
               } ${
                 hovered
-                  ? 'scale-105 bg-[var(--accent-soft)] ring-2 ring-[var(--accent)] shadow-md z-10'
-                  : 'bg-[var(--surface)] active:scale-95 shadow-2xs'
+                  ? 'scale-105 -translate-y-0.5 bg-[var(--accent-soft)] ring-2 ring-[var(--accent)] shadow-lg z-10'
+                  : 'bg-[var(--surface)] active:scale-95 shadow-xs hover:-translate-y-0.5'
               }`}
             >
               {/* Instant vs Prefill corner pip */}
@@ -177,9 +178,9 @@ export function AgentSkillBubbleBoard({
 
               {/* Circular Game Skill Orb */}
               <span
-                className={`flex h-9 w-9 items-center justify-center rounded-full text-[17px] shadow-xs transition-transform ${
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-[17px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.28)] transition-transform duration-150 ${
                   styles.orbBg
-                } ${hovered ? 'scale-110' : ''}`}
+                } ${hovered ? 'scale-115 shadow-md' : 'group-hover:scale-105'}`}
               >
                 {skill.emoji}
               </span>
@@ -199,8 +200,11 @@ export function AgentSkillBubbleBoard({
       <div className="flex items-center justify-between gap-2 border-t border-[var(--border)]/60 bg-[var(--surface-muted)]/60 px-3 py-1 text-[9.5px] text-[var(--text-muted)]">
         <span className="truncate">
           {currentInput.trim()
-            ? `已输入「${currentInput.trim().slice(0, 14)}」· 选气泡可直接融合施放`
-            : '⚡ 点选即发 · ✎ 填入模板补关键词'}
+            ? t(
+                `已输入「${currentInput.trim().slice(0, 14)}」· 选气泡可直接融合施放`,
+                `Input "${currentInput.trim().slice(0, 14)}" · tap a bubble to cast`,
+              )
+            : t('⚡ 点选即发 · ✎ 填入模板补关键词', '⚡ Tap to cast · ✎ Prefill template')}
         </span>
         <span className="font-mono shrink-0">{bubbles.length}/{catalog.length}</span>
       </div>

@@ -903,6 +903,102 @@ export async function testDeepLConnection(apiKey: string): Promise<{
   }
 }
 
+type FreeNmtEndpointId = 'clients5_batch' | 'google_batch' | 'google_gtx' | 'mymemory';
+
+const FREE_NMT_COOLDOWN_MS = 10 * 60 * 1000;
+const freeNmtCooldownUntil = new Map<FreeNmtEndpointId, number>();
+
+export function resetFreeNmtCooldowns(): void {
+  freeNmtCooldownUntil.clear();
+}
+
+function isFreeNmtEndpointCoolingDown(id: FreeNmtEndpointId): boolean {
+  const until = freeNmtCooldownUntil.get(id);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    freeNmtCooldownUntil.delete(id);
+    return false;
+  }
+  return true;
+}
+
+function markFreeNmtEndpointCooldown(id: FreeNmtEndpointId, ms = FREE_NMT_COOLDOWN_MS): void {
+  freeNmtCooldownUntil.set(id, Date.now() + ms);
+}
+
+/**
+ * Parses all known response shapes of Google `translate_a/t?client=dict-chrome-ex`:
+ * - `["译文1", "译文2"]` (explicit `sl=en`)
+ * - `[["译文1", "en"], ["译文2", "en"]]` (`sl=auto`)
+ * - `"单个译文"` (single-item string response)
+ */
+export function parseGoogleBatchTranslateResponse(
+  rawBody: string,
+  expectedCount: number,
+): string[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return null;
+  }
+  if (typeof parsed === 'string') {
+    return expectedCount === 1 ? [parsed] : null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const out: string[] = [];
+  for (const item of parsed) {
+    if (typeof item === 'string') {
+      out.push(item);
+    } else if (Array.isArray(item) && typeof item[0] === 'string') {
+      out.push(item[0]);
+    } else {
+      return null;
+    }
+  }
+  return out.length === expectedCount ? out : null;
+}
+
+async function translateBatchViaGoogleDict(
+  texts: string[],
+  endpointId: 'clients5_batch' | 'google_batch',
+  signal?: AbortSignal,
+  fetchImpl?: typeof fetch,
+): Promise<string[]> {
+  const host =
+    endpointId === 'clients5_batch'
+      ? 'https://clients5.google.com'
+      : 'https://translate.googleapis.com';
+  const url = `${host}/translate_a/t?client=dict-chrome-ex&sl=en&tl=zh-CN`;
+  const body = texts.map((t) => `q=${encodeURIComponent(t)}`).join('&');
+  const res = await proxyPostText({
+    url,
+    contentType: 'application/x-www-form-urlencoded;charset=UTF-8',
+    body,
+    signal,
+    fetchImpl,
+  });
+  if (!res.ok) {
+    if (res.status === 429 || res.status === 403) {
+      markFreeNmtEndpointCooldown(endpointId);
+    }
+    throw new Error(`Google Batch NMT (${endpointId}) HTTP ${res.status}`);
+  }
+  const items = parseGoogleBatchTranslateResponse(res.body, texts.length);
+  if (!items) {
+    throw new Error(`Google Batch NMT (${endpointId}) 返回格式异常`);
+  }
+  const cleaned: string[] = [];
+  for (const rawItem of items) {
+    const clean = sanitizeTranslatedText(rawItem);
+    if (!clean) {
+      throw new Error(`Google Batch NMT (${endpointId}) 返回空译文或异常编码`);
+    }
+    cleaned.push(clean);
+  }
+  return cleaned;
+}
+
 async function translateSingleViaGoogleNmt(
   text: string,
   signal?: AbortSignal,
@@ -918,6 +1014,9 @@ async function translateSingleViaGoogleNmt(
     fetchImpl,
   });
   if (!res.ok) {
+    if (res.status === 429 || res.status === 403) {
+      markFreeNmtEndpointCooldown('google_gtx');
+    }
     throw new Error(`Google NMT HTTP ${res.status}`);
   }
   const data = JSON.parse(res.body) as unknown[];
@@ -953,18 +1052,40 @@ async function translateSingleViaMyMemory(
 
   const parts: string[] = [];
   for (const chunk of chunks) {
-    const target = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk.slice(0, 450))}&langpair=en|zh-CN`;
-    const res = await fetchImpl(proxiedAcademicUrl(target), { signal });
-    if (!res.ok) throw new Error(`MyMemory HTTP ${res.status}`);
+    const target = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk.slice(0, 450))}&langpair=en|zh-CN&de=scholarpulse@users.noreply.github.com`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    const onAbort = () => controller.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    let res: Response;
+    try {
+      res = await fetchImpl(proxiedAcademicUrl(target), { signal: controller.signal });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      throw new Error(`MyMemory 请求超时或网络异常`);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    }
+    if (!res.ok) {
+      if (res.status === 429) markFreeNmtEndpointCooldown('mymemory');
+      throw new Error(`MyMemory HTTP ${res.status}`);
+    }
     const data = (await res.json()) as {
       responseData?: { translatedText?: string };
       responseStatus?: number | string;
     };
     const respStatus = Number(data.responseStatus ?? 200);
     if (Number.isFinite(respStatus) && respStatus !== 200) {
+      if (respStatus === 429) markFreeNmtEndpointCooldown('mymemory');
       throw new Error(`MyMemory 响应异常 (${respStatus})`);
     }
-    const clean = sanitizeTranslatedText(data.responseData?.translatedText ?? '');
+    const rawText = data.responseData?.translatedText ?? '';
+    if (NMT_ERROR_BANNER_RE.test(rawText)) {
+      markFreeNmtEndpointCooldown('mymemory');
+      throw new Error('MyMemory 今日免费配额已用尽');
+    }
+    const clean = sanitizeTranslatedText(rawText);
     if (!clean) throw new Error('MyMemory 返回空译文、配额告警或乱码');
     parts.push(clean);
   }
@@ -980,29 +1101,127 @@ export async function translateBlocksWithFreeNmt(params: {
   const out: Record<string, string> = {};
   let provider: 'google' | 'mymemory' = 'google';
 
-  await Promise.all(
-    blocks.map(async (block) => {
+  const prepared = blocks
+    .map((block) => {
       const { prefix, body } = stripMarkdownPrefix(block.raw);
-      // Skip external NMT for blocks that contain no Latin letters (pure numbers/symbols/already Chinese)
-      if (!/[A-Za-z]{2,}/.test(body)) {
-        return;
-      }
+      if (!/[A-Za-z]{2,}/.test(body)) return null;
       const prot = protectInlineTokens(body);
-      let translated = '';
+      return { block, prefix, prot };
+    })
+    .filter((item): item is { block: MarkdownBlock; prefix: string; prot: ProtectedText } =>
+      Boolean(item),
+    );
+
+  if (prepared.length === 0) {
+    return { translations: out, provider };
+  }
+
+  // Group blocks into safe multi-q batches (<= 8 items and <= 3200 chars) so 1 HTTP request
+  // translates an entire batch instead of spamming 8 concurrent POSTs and tripping HTTP 429.
+  const groups: Array<typeof prepared> = [];
+  let curGroup: typeof prepared = [];
+  let curChars = 0;
+  for (const item of prepared) {
+    const len = item.prot.masked.length;
+    if (curGroup.length > 0 && (curGroup.length >= 8 || curChars + len > 3200)) {
+      groups.push(curGroup);
+      curGroup = [];
+      curChars = 0;
+    }
+    curGroup.push(item);
+    curChars += len;
+  }
+  if (curGroup.length > 0) groups.push(curGroup);
+
+  const remaining: typeof prepared = [];
+  let lastError: Error | null = null;
+
+  for (const group of groups) {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    const batchTexts = group.map((g) => g.prot.masked);
+    let batchTranslated: string[] | null = null;
+    const batchEndpoints: Array<'clients5_batch' | 'google_batch'> = [
+      'clients5_batch',
+      'google_batch',
+    ];
+    for (const ep of batchEndpoints) {
+      if (isFreeNmtEndpointCoolingDown(ep)) continue;
       try {
-        translated = await translateSingleViaGoogleNmt(prot.masked, signal, fetchImpl);
+        batchTranslated = await translateBatchViaGoogleDict(batchTexts, ep, signal, fetchImpl);
+        provider = 'google';
+        break;
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') throw err;
-        provider = 'mymemory';
-        translated = await translateSingleViaMyMemory(prot.masked, signal, fetchImpl);
+        lastError = err instanceof Error ? err : new Error(String(err));
       }
-      const restored = restoreInlineTokens(translated.trim(), prot.tokens);
-      const cleanFinal = sanitizeTranslatedText(postProcessAcademicZh(restored));
-      if (cleanFinal) {
-        out[block.hash] = `${prefix}${cleanFinal}`;
+    }
+
+    if (batchTranslated) {
+      group.forEach((item, idx) => {
+        const rawZh = batchTranslated![idx];
+        if (!rawZh) return;
+        const restored = restoreInlineTokens(rawZh.trim(), item.prot.tokens);
+        const cleanFinal = sanitizeTranslatedText(postProcessAcademicZh(restored));
+        if (cleanFinal) {
+          out[item.block.hash] = `${item.prefix}${cleanFinal}`;
+        }
+      });
+    } else {
+      remaining.push(...group);
+    }
+  }
+
+  // Fallback per-block ONLY for groups where both batched dict-chrome-ex endpoints failed
+  if (remaining.length > 0) {
+    const results = await Promise.allSettled(
+      remaining.map(async (item) => {
+        let translated = '';
+        let gtxErr: Error | null = null;
+        if (!isFreeNmtEndpointCoolingDown('google_gtx')) {
+          try {
+            translated = await translateSingleViaGoogleNmt(item.prot.masked, signal, fetchImpl);
+            provider = 'google';
+          } catch (err) {
+            if (err instanceof Error && err.name === 'AbortError') throw err;
+            gtxErr = err instanceof Error ? err : new Error(String(err));
+          }
+        }
+        if (!translated) {
+          if (!isFreeNmtEndpointCoolingDown('mymemory')) {
+            provider = 'mymemory';
+            translated = await translateSingleViaMyMemory(item.prot.masked, signal, fetchImpl);
+          } else {
+            throw gtxErr ?? lastError ?? new Error('免 Key 翻译通道暂时限流，请稍后重试或配置 DeepL / BYOK');
+          }
+        }
+        const restored = restoreInlineTokens(translated.trim(), item.prot.tokens);
+        const cleanFinal = sanitizeTranslatedText(postProcessAcademicZh(restored));
+        if (cleanFinal) {
+          out[item.block.hash] = `${item.prefix}${cleanFinal}`;
+        }
+      }),
+    );
+
+    // Re-throw AbortError immediately if cancelled
+    for (const r of results) {
+      if (r.status === 'rejected' && r.reason instanceof Error && r.reason.name === 'AbortError') {
+        throw r.reason;
       }
-    }),
-  );
+    }
+
+    // Preserve partial successes; only throw if zero blocks translated across the entire call
+    if (Object.keys(out).length === 0) {
+      const firstRejected = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (firstRejected) {
+        throw firstRejected.reason instanceof Error
+          ? firstRejected.reason
+          : new Error(String(firstRejected.reason));
+      }
+      if (lastError) throw lastError;
+    }
+  }
 
   return { translations: out, provider };
 }
@@ -1103,8 +1322,18 @@ export async function translateBlocksWithEngine(params: {
 
   if (engine === 'byok') {
     if (hasLlmConfigured(byok)) {
-      const res = await translateBlocksWithByok({ blocks, paperTitle, settings: byok, signal });
-      return { translations: res, usedSource: 'byok', fallbackNotice: null };
+      try {
+        const res = await translateBlocksWithByok({ blocks, paperTitle, settings: byok, signal });
+        return { translations: res, usedSource: 'byok', fallbackNotice: null };
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') throw err;
+        const free = await translateBlocksWithFreeNmt({ blocks, signal });
+        return {
+          translations: free.translations,
+          usedSource: 'free_nmt',
+          fallbackNotice: `BYOK 精译暂不可用（${err instanceof Error ? err.message : '异常'}），已自动降级为免 Key 神经机翻`,
+        };
+      }
     }
     const free = await translateBlocksWithFreeNmt({ blocks, signal });
     return {
@@ -1116,4 +1345,140 @@ export async function translateBlocksWithEngine(params: {
 
   const free = await translateBlocksWithFreeNmt({ blocks, signal });
   return { translations: free.translations, usedSource: 'free_nmt', fallbackNotice: null };
+}
+
+/**
+ * Collects translatable block hashes starting at a TOC heading anchor (the heading itself +
+ * up to `maxFollowing` subsequent translatable blocks) so jumping via TOC translates the
+ * destination section immediately before off-screen paragraphs.
+ */
+export function collectSectionPriorityHashes(
+  blocks: readonly MarkdownBlock[],
+  headingId: string,
+  maxFollowing = 8,
+): string[] {
+  const startIdx = blocks.findIndex((b) => b.headingId === headingId);
+  if (startIdx < 0) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (block: MarkdownBlock | undefined) => {
+    if (!block || !block.translatable || seen.has(block.hash)) return;
+    seen.add(block.hash);
+    out.push(block.hash);
+  };
+  add(blocks[startIdx]);
+  for (let i = startIdx + 1; i < blocks.length && out.length < maxFollowing + 1; i += 1) {
+    add(blocks[i]);
+  }
+  return out;
+}
+
+/**
+ * Collects translatable H2/H3 TOC heading hashes so all section titles can be translated in
+ * a single tiny batch and immediately appear bilingually inside the TOC drawer.
+ */
+export function collectTocHeadingHashes(blocks: readonly MarkdownBlock[], maxHeadings = 20): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const b of blocks) {
+    if (b.kind === 'heading' && b.headingId && b.translatable && !seen.has(b.hash)) {
+      seen.add(b.hash);
+      out.push(b.hash);
+      if (out.length >= maxHeadings) break;
+    }
+  }
+  return out;
+}
+
+export interface PriorityTranslationQueues {
+  urgent: string[];
+  prefetch: string[];
+}
+
+/**
+ * Pure two-tier translation queue merger:
+ * - `'urgent'` incoming hashes (viewport visible or TOC jump target) jump straight to the
+ *   front of `urgent` in their exact reading order, deduplicating any stale positions.
+ * - `'prefetch'` incoming hashes append to `prefetch` if not already translated/in-flight/queued.
+ */
+export function mergePriorityTranslationQueue(
+  current: PriorityTranslationQueues,
+  incoming: readonly string[],
+  mode: 'urgent' | 'prefetch',
+  translated: Readonly<Record<string, string>>,
+  validHashes: ReadonlySet<string>,
+  inFlight: ReadonlySet<string>,
+): { queues: PriorityTranslationQueues; addedUrgent: boolean; addedPrefetch: boolean } {
+  const fresh: string[] = [];
+  const freshSet = new Set<string>();
+  for (const h of incoming) {
+    if (!validHashes.has(h) || translated[h] || inFlight.has(h) || freshSet.has(h)) continue;
+    freshSet.add(h);
+    fresh.push(h);
+  }
+  if (fresh.length === 0) {
+    return { queues: current, addedUrgent: false, addedPrefetch: false };
+  }
+
+  if (mode === 'urgent') {
+    const remainingUrgent = current.urgent.filter(
+      (h) => !freshSet.has(h) && !translated[h] && !inFlight.has(h) && validHashes.has(h),
+    );
+    const remainingPrefetch = current.prefetch.filter(
+      (h) => !freshSet.has(h) && !translated[h] && !inFlight.has(h) && validHashes.has(h),
+    );
+    return {
+      queues: {
+        urgent: [...fresh, ...remainingUrgent],
+        prefetch: remainingPrefetch,
+      },
+      addedUrgent: true,
+      addedPrefetch: false,
+    };
+  }
+
+  const urgentSet = new Set(current.urgent);
+  const prefetchSet = new Set(current.prefetch);
+  const toAppend = fresh.filter((h) => !urgentSet.has(h) && !prefetchSet.has(h));
+  if (toAppend.length === 0) {
+    return { queues: current, addedUrgent: false, addedPrefetch: false };
+  }
+  return {
+    queues: {
+      urgent: current.urgent,
+      prefetch: [...current.prefetch, ...toAppend],
+    },
+    addedUrgent: false,
+    addedPrefetch: true,
+  };
+}
+
+/**
+ * Computes which TOC heading is currently active given heading DOM `top` coordinates
+ * relative to the viewport (top <= anchorOffsetPx wins; when scrolled to the bottom of
+ * the page, prefers the last visible heading so short tail sections highlight properly).
+ */
+export function findActiveHeadingId(
+  headingTops: readonly { id: string; top: number }[],
+  anchorOffsetPx = 96,
+  opts?: { isAtPageBottom?: boolean; viewportHeight?: number },
+): string | null {
+  if (headingTops.length === 0) return null;
+  if (opts?.isAtPageBottom) {
+    const vh = opts.viewportHeight ?? 844;
+    for (let i = headingTops.length - 1; i >= 0; i -= 1) {
+      if (headingTops[i].top < vh - 40) {
+        return headingTops[i].id;
+      }
+    }
+  }
+  let active: string | null = null;
+  for (const item of headingTops) {
+    if (item.top <= anchorOffsetPx) {
+      active = item.id;
+    } else {
+      break;
+    }
+  }
+  return active ?? headingTops[0].id;
 }

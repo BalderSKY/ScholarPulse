@@ -1326,13 +1326,21 @@ export function FloatingAgentWindow() {
           [orbSide]: '12px',
           touchAction: 'none',
         }}
-        className="fixed z-[35] inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/75 bg-[var(--surface-elevated)] px-3 py-2.5 text-xs font-mono font-bold text-[var(--accent-text)] shadow-lg tac-glow-accent active:scale-95 transition-[left,right] duration-150"
+        className="fixed z-[35] inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/80 bg-[var(--surface-elevated)] px-3.5 py-2.5 text-xs font-mono font-bold text-[var(--accent-text)] shadow-xl tac-glow-accent sp-press transition-[left,right] duration-200"
       >
         <span className="relative flex items-center justify-center">
           {running ? (
             <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
           ) : (
             <Cpu className="w-4 h-4 text-[var(--accent)]" />
+          )}
+          {(running || pendingApproval) && (
+            <span
+              aria-hidden="true"
+              className={`sp-orb-sonar absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ${
+                pendingApproval ? 'bg-amber-400' : 'bg-emerald-400'
+              }`}
+            />
           )}
           <span
             className={`absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full ${
@@ -1344,8 +1352,8 @@ export function FloatingAgentWindow() {
           {running && liveSteps.length > 0
             ? `AI ${liveSteps.length}/${MAX_AGENT_STEPS}`
             : pendingApproval
-              ? '待批'
-              : 'AI 对话'}
+              ? t('待批', 'Review')
+              : t('AI 对话', 'AI Chat')}
         </span>
       </button>
     );
@@ -1530,10 +1538,10 @@ export function FloatingAgentWindow() {
           height: `${drawerMetrics.heightPx}px`,
           bottom: `${drawerMetrics.bottomOffsetPx}px`,
         }}
-        className={`fixed left-0 right-0 z-50 flex flex-col bg-[var(--surface)] transition-[height,bottom,border-radius] duration-200 ease-out safe-pb overflow-hidden ${
+        className={`sp-sheet-up fixed left-0 right-0 z-50 flex flex-col bg-[var(--surface)] transition-[height,bottom,border-radius] duration-200 ease-out safe-pb overflow-hidden ${
           isExpanded
             ? 'w-full max-w-none rounded-none border-0 shadow-none'
-            : 'mx-auto max-w-2xl rounded-t-2xl border-t border-x border-[var(--accent)]/50 shadow-[0_-10px_32px_rgba(0,0,0,0.35)]'
+            : 'mx-auto max-w-2xl rounded-t-2xl border-t border-x border-[var(--accent)]/55 shadow-[var(--shadow-sheet)]'
         } ${
           dragPreview?.snapZone === 'expand'
             ? 'ring-2 ring-[var(--accent)]'
@@ -2227,7 +2235,7 @@ export function FloatingAgentWindow() {
                         </div>
                       ) : (
                         <>
-                          <div className="rounded-2xl rounded-br-sm bg-[var(--accent)] px-3.5 py-2 text-[13px] leading-relaxed font-medium text-[var(--btn-accent-text)] break-words whitespace-pre-wrap shadow-xs">
+                          <div className="sp-msg-in rounded-2xl rounded-br-sm bg-[var(--accent)] px-3.5 py-2 text-[13px] leading-relaxed font-medium text-[var(--btn-accent-text)] break-words whitespace-pre-wrap shadow-sm">
                             {entry.content}
                           </div>
                           {!running && (
@@ -2270,7 +2278,7 @@ export function FloatingAgentWindow() {
                       )}
                     </div>
                   ) : (
-                    <div className="w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/55 px-3 py-2.5 text-xs text-[var(--text)] min-w-0">
+                    <div className="sp-msg-in w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/55 px-3 py-2.5 text-xs text-[var(--text)] min-w-0">
                       {entry.steps && entry.steps.length > 0 && <TraceCard steps={entry.steps} />}
 
                       {entry.uiActions && entry.uiActions.length > 0 && (
@@ -2668,16 +2676,34 @@ export function FloatingAgentWindow() {
                 setSkillBoardOpen(true);
               }}
               style={{ WebkitTouchCallout: 'none' }}
-              className={`relative shrink-0 inline-flex items-center justify-center rounded-xl px-3 py-2 text-xs font-bold text-[var(--btn-accent-text)] h-[36px] touch-none select-none transition-all ${
+              className={`relative shrink-0 inline-flex items-center justify-center rounded-xl px-3 py-2 text-xs font-bold text-[var(--btn-accent-text)] h-[36px] touch-none select-none sp-press ${
                 isChargingLongPress
                   ? 'bg-[var(--accent)] ring-4 ring-[var(--accent)]/40 scale-95'
                   : skillBoardOpen
-                    ? 'bg-[var(--accent)] ring-2 ring-[var(--accent)]/50 scale-95'
+                    ? 'bg-[var(--accent)] ring-2 ring-[var(--accent)]/55 scale-95 shadow-md'
                     : input.trim()
-                      ? 'bg-[var(--accent)] active:scale-95'
-                      : 'bg-[var(--accent)]/55 hover:bg-[var(--accent)]/75'
+                      ? 'bg-[var(--accent)] shadow-sm'
+                      : 'bg-[var(--accent)]/60 hover:bg-[var(--accent)]/80'
               }`}
             >
+              {isChargingLongPress && (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 40 40"
+                  className="pointer-events-none absolute -inset-1.5 h-[calc(100%+12px)] w-[calc(100%+12px)] -rotate-90"
+                >
+                  <circle
+                    cx="20"
+                    cy="20"
+                    r="18"
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    className="sp-charge-ring"
+                  />
+                </svg>
+              )}
               <Send className="w-3.5 h-3.5" />
               <span
                 aria-hidden="true"

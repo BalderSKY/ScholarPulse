@@ -1,26 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertTriangle,
   ArrowLeft,
   Bookmark,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  Languages,
-  Link2,
+  FileSearch,
   Loader2,
-  Network,
-  Radar,
-  RefreshCw,
   RotateCw,
-  Square,
   X,
 } from 'lucide-react';
-import type { BilingualMode, PaperItem, ReaderPreferences, TranslationEngine } from '../types/paper';
+import type {
+  BilingualMode,
+  ByokSettings,
+  DeepLSettings,
+  PaperItem,
+  ReaderPreferences,
+  TranslationEngine,
+} from '../types/paper';
 import { fetchPaperDetail, peekCachedPaperDetail } from '../lib/dataClient';
-import { analyzePaperSource, STRATEGY_LABELS, type IngestionOutcome } from '../ingestion';
+import {
+  analyzePaperSource,
+  getAggregatorDescriptor,
+  type FullTextAggregatorId,
+  type IngestionOutcome,
+} from '../ingestion';
 import {
   clearPaperTranslations,
   db,
@@ -38,20 +40,31 @@ import {
   useLiveQuery,
 } from '../lib/db';
 import { applyTheme } from '../lib/theme';
-import { useAppLanguage } from '../lib/i18n';
-import { extractTocHeadings, safeExternalHttpUrl } from '../lib/markdown';
+import { extractReadableWebArticleMarkdown } from '../lib/hfLiveClient';
 import {
+  subscribeInAppMirrorHtmlImport,
+  subscribeInAppMirrorImport,
+} from '../lib/nativeBridge';
+import { useAppLanguage } from '../lib/i18n';
+import { extractTocHeadings } from '../lib/markdown';
+import {
+  collectSectionPriorityHashes,
+  collectTocHeadingHashes,
+  findActiveHeadingId,
+  mergePriorityTranslationQueue,
   parseMarkdownBlocks,
   sanitizeTranslationMap,
   translateBlocksWithEngine,
   type MarkdownBlock,
+  type PriorityTranslationQueues,
 } from '../lib/bilingual';
 import { lookupPresetTranslation } from '../lib/presetTranslations';
 import { StudyCardPanel } from '../components/StudyCardPanel';
 import { ClinicalStudyCardPanel } from '../components/ClinicalStudyCardPanel';
 import { RepoIntelCardPanel } from '../components/RepoIntelCardPanel';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
-import { ReaderToolbar } from '../components/ReaderToolbar';
+import { ReaderFullTextPanel } from '../components/ReaderFullTextPanel';
+import { ReaderToolbar, type TypographyTab } from '../components/ReaderToolbar';
 import { TocDrawer } from '../components/TocDrawer';
 import { NotesExportSheet } from '../components/NotesExportSheet';
 import {
@@ -74,6 +87,7 @@ import {
 
 export function ReaderPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { isEn, t } = useAppLanguage();
   const [paper, setPaper] = useState<PaperItem | null>(null);
   const [markdown, setMarkdown] = useState('');
@@ -84,12 +98,18 @@ export function ReaderPage() {
   const [refreshingFullText, setRefreshingFullText] = useState(false);
   const [upgradingFullText, setUpgradingFullText] = useState(false);
   const [ingestionReport, setIngestionReport] = useState<IngestionOutcome | null>(null);
-  const [ingestionTraceOpen, setIngestionTraceOpen] = useState(false);
-  const [alternateUrlOpen, setAlternateUrlOpen] = useState(false);
-  const [alternateUrlInput, setAlternateUrlInput] = useState('');
+  const [activeAggregatorAttempt, setActiveAggregatorAttempt] = useState<FullTextAggregatorId | 'auto' | null>(null);
+  const [typographySheetRequest, setTypographySheetRequest] = useState<{
+    tab: TypographyTab;
+    seq: number;
+  } | null>(null);
+  const openTypographySheet = useCallback((tab: TypographyTab) => {
+    setTypographySheetRequest((prev) => ({ tab, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
 
   const [resumeProgress, setResumeProgress] = useState<number | null>(null);
   const [tocOpen, setTocOpen] = useState(false);
+  const [activeTocHeadingId, setActiveTocHeadingId] = useState<string | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [paperStructuredNotes, setPaperStructuredNotes] = useState<StructuredNoteRecord[]>([]);
   const [quoteToast, setQuoteToast] = useState<{ text: string; undoPatch?: NotesUndoPatch } | null>(null);
@@ -102,9 +122,21 @@ export function ReaderPage() {
   const paperRef = useRef<PaperItem | null>(null);
   paperRef.current = paper;
   const translationsRef = useRef<Record<string, string>>({});
-  const pendingQueueRef = useRef<string[]>([]);
-  const isDrainingRef = useRef(false);
-  const translateAbortRef = useRef<AbortController | null>(null);
+  const queuesRef = useRef<PriorityTranslationQueues>({ urgent: [], prefetch: [] });
+  const inFlightMapRef = useRef<Map<AbortController, { hashes: string[]; lane: 'fast' | 'prefetch' }>>(
+    new Map(),
+  );
+  const engineConfigRef = useRef<{
+    byok: ByokSettings;
+    deepl: DeepLSettings;
+    engine: TranslationEngine;
+  } | null>(null);
+  const tocFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tocSettleCleanupRef = useRef<(() => void) | null>(null);
+  const enqueueTranslationHashesRef = useRef<
+    (hashes: readonly string[], mode: 'urgent' | 'prefetch', opts?: { preemptStale?: boolean }) => void
+  >(() => {});
+  const allBlocksRef = useRef<MarkdownBlock[]>([]);
 
   const lastSavedProgressRef = useRef<number>(-1);
   const scrollProgressRef = useRef<number>(0);
@@ -202,9 +234,14 @@ export function ReaderPage() {
     return () => clearTimeout(timer);
   }, [quoteToast]);
 
-  const translatableBlocks = useMemo(
-    () => parseMarkdownBlocks(markdown, paper?.links.github_repo).filter((b) => b.translatable),
+  const allBlocks = useMemo(
+    () => parseMarkdownBlocks(markdown, paper?.links.github_repo),
     [markdown, paper?.links.github_repo],
+  );
+  allBlocksRef.current = allBlocks;
+  const translatableBlocks = useMemo(
+    () => allBlocks.filter((b) => b.translatable),
+    [allBlocks],
   );
   const blockByHash = useMemo(() => {
     const map = new Map<string, MarkdownBlock>();
@@ -213,6 +250,19 @@ export function ReaderPage() {
     }
     return map;
   }, [translatableBlocks]);
+  const validTranslatableHashes = useMemo(
+    () => new Set(blockByHash.keys()),
+    [blockByHash],
+  );
+  const headingTranslations = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const b of allBlocks) {
+      if (b.headingId && translations[b.hash]) {
+        out[b.headingId] = translations[b.hash];
+      }
+    }
+    return out;
+  }, [allBlocks, translations]);
 
   const prefs = useLiveQuery<ReaderPreferences>(
     () => getReaderPrefs(),
@@ -251,9 +301,6 @@ export function ReaderPage() {
     setLoading(true);
     setUpgradingFullText(false);
     setIngestionReport(null);
-    setIngestionTraceOpen(false);
-    setAlternateUrlOpen(false);
-    setAlternateUrlInput('');
     setError(null);
     setResumeProgress(null);
     markedReadRef.current = false;
@@ -429,11 +476,88 @@ export function ReaderPage() {
   };
 
   const handleSelectHeading = useCallback((headingId: string) => {
-    const target = document.getElementById(headingId);
+    setActiveTocHeadingId(headingId);
+    tocSettleCleanupRef.current?.();
+    tocSettleCleanupRef.current = null;
+
+    const scrollToTargetExact = (): HTMLElement | null => {
+      const target = document.getElementById(headingId);
+      if (!target) return null;
+      const headerOffset = 58;
+      const top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY - headerOffset));
+      window.scrollTo({ top, behavior: 'auto' });
+      return target;
+    };
+
+    // 1. Instant 0ms teleport to the heading (avoids sluggish smooth scroll polluting intermediate blocks)
+    const target = scrollToTargetExact();
     if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Visual lock-on pulse so the reader's eye lands on the jumped heading immediately
+      target.classList.remove('sp-toc-flash');
+      void target.offsetWidth;
+      target.classList.add('sp-toc-flash');
+      if (tocFlashTimerRef.current) clearTimeout(tocFlashTimerRef.current);
+      tocFlashTimerRef.current = setTimeout(() => {
+        target.classList.remove('sp-toc-flash');
+      }, 1200);
+
+      // 2. Single-frame settle calibration (yields immediately if user touches/scrolls)
+      let cancelled = false;
+      const cancelSettle = () => {
+        cancelled = true;
+        window.removeEventListener('touchstart', cancelSettle);
+        window.removeEventListener('wheel', cancelSettle);
+        window.removeEventListener('pointerdown', cancelSettle);
+      };
+      window.addEventListener('touchstart', cancelSettle, { passive: true, once: true });
+      window.addEventListener('wheel', cancelSettle, { passive: true, once: true });
+      window.addEventListener('pointerdown', cancelSettle, { passive: true, once: true });
+      const raf = window.requestAnimationFrame(() => {
+        if (!cancelled) {
+          scrollToTargetExact();
+        }
+        cancelSettle();
+      });
+      tocSettleCleanupRef.current = () => {
+        window.cancelAnimationFrame(raf);
+        cancelSettle();
+      };
+    }
+
+    // 3. Immediately preempt translation queue for the destination heading + next 8 blocks
+    const sectionHashes = collectSectionPriorityHashes(allBlocksRef.current, headingId, 8);
+    if (sectionHashes.length > 0) {
+      enqueueTranslationHashesRef.current(sectionHashes, 'urgent', { preemptStale: true });
     }
   }, []);
+
+  useEffect(() => {
+    return () => {
+      tocSettleCleanupRef.current?.();
+      if (tocFlashTimerRef.current) clearTimeout(tocFlashTimerRef.current);
+    };
+  }, []);
+
+  const handleOpenToc = useCallback(() => {
+    const headingTops: Array<{ id: string; top: number }> = [];
+    for (const h of headings) {
+      const el = document.getElementById(h.id);
+      if (el) {
+        headingTops.push({ id: h.id, top: el.getBoundingClientRect().top });
+      }
+    }
+    const doc = document.documentElement;
+    const isAtPageBottom =
+      window.scrollY > 40 && window.scrollY + window.innerHeight >= doc.scrollHeight - 36;
+    const activeId = findActiveHeadingId(headingTops, 110, {
+      isAtPageBottom,
+      viewportHeight: window.innerHeight,
+    });
+    if (activeId) {
+      setActiveTocHeadingId(activeId);
+    }
+    setTocOpen(true);
+  }, [headings]);
 
   // WHY: Stable callback identity prevents MarkdownRenderer and every memoized MarkdownBlockItem
   // from re-rendering when unrelated ReaderPage state changes.
@@ -464,10 +588,11 @@ export function ReaderPage() {
   );
 
   const handleForceRefreshFullText = useCallback(
-    async (customAlternateUrl?: string) => {
+    async (customAlternateUrl?: string, preferredProvider?: FullTextAggregatorId) => {
       if (!paper || refreshingFullText) return;
       const trimmedAlt = customAlternateUrl?.trim() || undefined;
       setRefreshingFullText(true);
+      setActiveAggregatorAttempt(preferredProvider ?? 'auto');
       try {
         const {
           paper: refreshedPaper,
@@ -476,15 +601,12 @@ export function ReaderPage() {
         } = await fetchPaperDetail(paper.id, paper.date, undefined, {
           forceRefresh: true,
           alternateUrl: trimmedAlt,
+          preferredProvider,
         });
         setPaper(refreshedPaper);
         setMarkdown(refreshedMd);
         if (ingestion) {
           setIngestionReport(ingestion);
-        }
-        if (trimmedAlt && ingestion?.upgraded) {
-          setAlternateUrlInput('');
-          setAlternateUrlOpen(false);
         }
         const sourceLabel: Record<string, string> = {
           hf_md: 'HF 全文',
@@ -500,12 +622,15 @@ export function ReaderPage() {
           rss_summary: '源摘要',
         };
         const tag = sourceLabel[refreshedPaper.content_source] ?? refreshedPaper.content_source;
+        const providerHint = preferredProvider
+          ? `${getAggregatorDescriptor(preferredProvider).name} `
+          : '';
         const suffix =
           ingestion && !ingestion.upgraded && ingestion.summaryReason
             ? ` · ${ingestion.summaryReason}`
             : '';
         setQuoteToast({
-          text: `来源分析完成（${tag} · ${refreshedMd.length.toLocaleString()} 字）${suffix}`,
+          text: `${providerHint}App内分析完成（${tag} · ${refreshedMd.length.toLocaleString()} 字）${suffix}`,
         });
       } catch (err) {
         setQuoteToast({
@@ -513,6 +638,7 @@ export function ReaderPage() {
         });
       } finally {
         setRefreshingFullText(false);
+        setActiveAggregatorAttempt(null);
       }
     },
     [paper, refreshingFullText],
@@ -549,13 +675,233 @@ export function ReaderPage() {
     }
   }, [paper, upgradingOa]);
 
+  const syncTranslatingHashes = useCallback(() => {
+    const active = new Set<string>();
+    for (const info of inFlightMapRef.current.values()) {
+      for (const h of info.hashes) active.add(h);
+    }
+    setTranslatingHashes(active);
+  }, []);
+
   const stopTranslation = useCallback(() => {
-    pendingQueueRef.current = [];
-    translateAbortRef.current?.abort();
-    translateAbortRef.current = null;
-    isDrainingRef.current = false;
+    queuesRef.current = { urgent: [], prefetch: [] };
+    for (const controller of inFlightMapRef.current.keys()) {
+      controller.abort();
+    }
+    inFlightMapRef.current.clear();
     setTranslatingHashes(new Set());
   }, []);
+
+  // Pre-warm engine settings into ref so translation lanes fire with zero IndexedDB wait
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([getByokSettings(), getDeepLSettings(), getReaderPrefs()]).then(
+      ([byok, deepl, readerPrefs]) => {
+        if (!alive) return;
+        engineConfigRef.current = {
+          byok,
+          deepl,
+          engine: readerPrefs.translationEngine ?? 'free_nmt',
+        };
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [prefs.translationEngine]);
+
+  const pumpTranslationLanes = useCallback(() => {
+    const currentPaper = paperRef.current;
+    if (!currentPaper || !id) return;
+
+    const launchLane = async (lane: 'fast' | 'prefetch') => {
+      let cfg = engineConfigRef.current;
+      if (!cfg) {
+        const [byok, deepl, latestPrefs] = await Promise.all([
+          getByokSettings(),
+          getDeepLSettings(),
+          getReaderPrefs(),
+        ]);
+        cfg = { byok, deepl, engine: latestPrefs.translationEngine ?? 'free_nmt' };
+        engineConfigRef.current = cfg;
+      }
+
+      const { byok, deepl, engine } = cfg;
+      const inFlightSet = new Set<string>();
+      for (const info of inFlightMapRef.current.values()) {
+        for (const h of info.hashes) inFlightSet.add(h);
+      }
+
+      const pullingUrgent = queuesRef.current.urgent.length > 0;
+      const sourceQueue = pullingUrgent ? queuesRef.current.urgent : queuesRef.current.prefetch;
+      // Fast lane uses micro-batches (3 blocks) for urgent viewport/TOC targets so first paint lands in <450ms
+      const batchLimit =
+        lane === 'fast' && pullingUrgent
+          ? engine === 'byok'
+            ? 2
+            : 3
+          : engine === 'deepl'
+            ? 8
+            : engine === 'byok'
+              ? 4
+              : 6;
+
+      const batchHashes: string[] = [];
+      while (sourceQueue.length > 0 && batchHashes.length < batchLimit) {
+        const nextHash = sourceQueue.shift()!;
+        if (
+          !translationsRef.current[nextHash] &&
+          blockByHash.has(nextHash) &&
+          !inFlightSet.has(nextHash) &&
+          !batchHashes.includes(nextHash)
+        ) {
+          batchHashes.push(nextHash);
+        }
+      }
+      if (batchHashes.length === 0) {
+        if (queuesRef.current.urgent.length > 0 || queuesRef.current.prefetch.length > 0) {
+          pumpTranslationLanes();
+        }
+        return;
+      }
+
+      const batchBlocks = batchHashes
+        .map((h) => blockByHash.get(h))
+        .filter((b): b is MarkdownBlock => Boolean(b));
+      if (batchBlocks.length === 0) return;
+
+      const controller = new AbortController();
+      inFlightMapRef.current.set(controller, { hashes: batchHashes, lane });
+      syncTranslatingHashes();
+      setTranslateNotice(null);
+
+      try {
+        const { translations: batchResult, usedSource, fallbackNotice } =
+          await translateBlocksWithEngine({
+            engine,
+            blocks: batchBlocks,
+            paperTitle: currentPaper.title_en,
+            byok,
+            deepl,
+            signal: controller.signal,
+          });
+        if (controller.signal.aborted) return;
+
+        setActiveEngineLabel(
+          usedSource === 'deepl' ? 'DeepL' : usedSource === 'byok' ? 'BYOK精译' : '免Key机翻',
+        );
+        if (fallbackNotice) setTranslateNotice(fallbackNotice);
+
+        const entries = Object.entries(batchResult).map(([blockHash, zh]) => ({
+          blockHash,
+          zh,
+          source: usedSource,
+        }));
+        if (entries.length > 0) {
+          // WHY: Paint translated blocks immediately before IndexedDB disk commit so UI latency drops 30-150ms per batch.
+          const merged = { ...translationsRef.current, ...batchResult };
+          translationsRef.current = merged;
+          setTranslations(merged);
+          void savePaperTranslations(id, entries);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setTranslateNotice(err instanceof Error ? err.message : '翻译请求失败');
+        queuesRef.current = { urgent: [], prefetch: [] };
+        return;
+      } finally {
+        inFlightMapRef.current.delete(controller);
+        syncTranslatingHashes();
+        if (
+          !controller.signal.aborted &&
+          (queuesRef.current.urgent.length > 0 || queuesRef.current.prefetch.length > 0)
+        ) {
+          pumpTranslationLanes();
+        }
+      }
+    };
+
+    const activeEngine = engineConfigRef.current?.engine ?? prefs.translationEngine ?? 'free_nmt';
+    const maxLanes = activeEngine === 'byok' ? 1 : 2;
+    if (
+      inFlightMapRef.current.size < maxLanes &&
+      (queuesRef.current.urgent.length > 0 || queuesRef.current.prefetch.length > 0)
+    ) {
+      const hasFast = Array.from(inFlightMapRef.current.values()).some((v) => v.lane === 'fast');
+      void launchLane(hasFast ? 'prefetch' : 'fast');
+      // Immediately kick a second parallel lane when more work awaits so viewport + lookahead/TOC run concurrently
+      if (
+        maxLanes > 1 &&
+        inFlightMapRef.current.size < maxLanes &&
+        (queuesRef.current.urgent.length > 0 || queuesRef.current.prefetch.length > 0)
+      ) {
+        void launchLane('prefetch');
+      }
+    }
+  }, [blockByHash, id, prefs.translationEngine, syncTranslatingHashes]);
+
+  const enqueueTranslationHashes = useCallback(
+    (hashes: readonly string[], mode: 'urgent' | 'prefetch', opts?: { preemptStale?: boolean }) => {
+      if (prefs.bilingualMode === 'original' || !paperRef.current || !id || hashes.length === 0) return;
+
+      // Apply curated local presets synchronously before queueing network calls (0ms, zero wasted NMT requests)
+      const instantPresets: Record<string, string> = {};
+      const instantEntries: Array<{ blockHash: string; zh: string; source: 'preset' }> = [];
+      for (const h of hashes) {
+        if (translationsRef.current[h]) continue;
+        const blk = blockByHash.get(h);
+        if (!blk) continue;
+        const preset = lookupPresetTranslation(id, blk.raw);
+        if (preset) {
+          instantPresets[h] = preset;
+          instantEntries.push({ blockHash: h, zh: preset, source: 'preset' });
+        }
+      }
+      if (instantEntries.length > 0) {
+        const merged = { ...translationsRef.current, ...instantPresets };
+        translationsRef.current = merged;
+        setTranslations(merged);
+        void savePaperTranslations(id, instantEntries);
+      }
+
+      // On TOC jump or explicit urgent preemption, abort stale off-screen batches so the destination translates immediately
+      if (opts?.preemptStale && mode === 'urgent' && inFlightMapRef.current.size > 0) {
+        const targetSet = new Set(hashes);
+        let abortedAny = false;
+        for (const [controller, info] of Array.from(inFlightMapRef.current.entries())) {
+          const overlapsTarget = info.hashes.some((h) => targetSet.has(h));
+          if (!overlapsTarget) {
+            controller.abort();
+            inFlightMapRef.current.delete(controller);
+            abortedAny = true;
+          }
+        }
+        if (abortedAny) {
+          syncTranslatingHashes();
+        }
+      }
+
+      const inFlightSet = new Set<string>();
+      for (const info of inFlightMapRef.current.values()) {
+        for (const h of info.hashes) inFlightSet.add(h);
+      }
+
+      const { queues, addedUrgent, addedPrefetch } = mergePriorityTranslationQueue(
+        queuesRef.current,
+        hashes,
+        mode,
+        translationsRef.current,
+        validTranslatableHashes,
+        inFlightSet,
+      );
+      queuesRef.current = queues;
+      if (addedUrgent || addedPrefetch) {
+        pumpTranslationLanes();
+      }
+    },
+    [blockByHash, id, prefs.bilingualMode, pumpTranslationLanes, syncTranslatingHashes, validTranslatableHashes],
+  );
+  enqueueTranslationHashesRef.current = enqueueTranslationHashes;
 
   // Load cached + preset translations whenever paper changes
   useEffect(() => {
@@ -576,113 +922,48 @@ export function ReaderPage() {
     };
   }, [id, stopTranslation]);
 
-  // Apply built-in presets immediately when entering bilingual/zh mode (zero network cost)
+  // Apply built-in presets synchronously (0ms) before IndexedDB merge, then zero-wait ignite first screen + TOC headings
   useEffect(() => {
     if (!id || !paper || !markdown || prefs.bilingualMode === 'original') return;
     let active = true;
+
+    // 1. Synchronously apply built-in presets so IntersectionObserver & live NMT never race against curated presets
+    const syncPresets: Record<string, string> = {};
+    const presetEntries: Array<{ blockHash: string; zh: string; source: 'preset' }> = [];
+    for (const block of translatableBlocks) {
+      if (translationsRef.current[block.hash]) continue;
+      const preset = lookupPresetTranslation(id, block.raw);
+      if (preset) {
+        syncPresets[block.hash] = preset;
+        presetEntries.push({ blockHash: block.hash, zh: preset, source: 'preset' });
+      }
+    }
+    if (presetEntries.length > 0) {
+      const immediateMap = { ...translationsRef.current, ...syncPresets };
+      translationsRef.current = immediateMap;
+      setTranslations(immediateMap);
+      void savePaperTranslations(id, presetEntries);
+    }
+
     void (async () => {
       const existing = sanitizeTranslationMap(await getPaperTranslations(id));
       if (!active) return;
-      const presetEntries: Array<{ blockHash: string; zh: string; source: 'preset' }> = [];
-      let nextMap = { ...existing };
-      for (const block of translatableBlocks) {
-        if (nextMap[block.hash]) continue;
-        const preset = lookupPresetTranslation(id, block.raw);
-        if (preset) {
-          nextMap = { ...nextMap, [block.hash]: preset };
-          presetEntries.push({ blockHash: block.hash, zh: preset, source: 'preset' });
-        }
-      }
-      if (presetEntries.length > 0) {
-        await savePaperTranslations(id, presetEntries);
-      }
-      if (active) {
-        translationsRef.current = nextMap;
-        setTranslations(nextMap);
+      const mergedMap = { ...existing, ...translationsRef.current, ...syncPresets };
+      translationsRef.current = mergedMap;
+      setTranslations(mergedMap);
+
+      // Zero-wait ignition: start translating first 6 visible blocks + all H2/H3 TOC headings immediately
+      const firstScreenHashes = translatableBlocks.slice(0, 6).map((b) => b.hash);
+      const tocHeadingHashes = collectTocHeadingHashes(allBlocks);
+      enqueueTranslationHashes(firstScreenHashes, 'urgent');
+      if (tocHeadingHashes.length > 0) {
+        enqueueTranslationHashes(tocHeadingHashes, 'prefetch');
       }
     })();
     return () => {
       active = false;
     };
-  }, [id, paper, markdown, prefs.bilingualMode, translatableBlocks]);
-
-  const drainTranslationQueue = useCallback(async () => {
-    if (isDrainingRef.current || !paper || !id) return;
-    isDrainingRef.current = true;
-
-    const controller = new AbortController();
-    translateAbortRef.current = controller;
-
-    try {
-      const [byok, deepl, latestPrefs] = await Promise.all([
-        getByokSettings(),
-        getDeepLSettings(),
-        getReaderPrefs(),
-      ]);
-      const engine: TranslationEngine = latestPrefs.translationEngine ?? 'free_nmt';
-      const batchSize = engine === 'deepl' ? 8 : 3;
-
-      setTranslateNotice(null);
-
-      while (pendingQueueRef.current.length > 0 && !controller.signal.aborted) {
-        const batchHashes: string[] = [];
-        while (pendingQueueRef.current.length > 0 && batchHashes.length < batchSize) {
-          const nextHash = pendingQueueRef.current.shift()!;
-          if (!translationsRef.current[nextHash] && blockByHash.has(nextHash) && !batchHashes.includes(nextHash)) {
-            batchHashes.push(nextHash);
-          }
-        }
-        if (batchHashes.length === 0) continue;
-
-        const batchBlocks = batchHashes
-          .map((h) => blockByHash.get(h))
-          .filter((b): b is MarkdownBlock => Boolean(b));
-        if (batchBlocks.length === 0) continue;
-
-        setTranslatingHashes(new Set(batchHashes));
-        try {
-          const { translations: batchResult, usedSource, fallbackNotice } =
-            await translateBlocksWithEngine({
-              engine,
-              blocks: batchBlocks,
-              paperTitle: paper.title_en,
-              byok,
-              deepl,
-              signal: controller.signal,
-            });
-          if (controller.signal.aborted) return;
-
-          setActiveEngineLabel(
-            usedSource === 'deepl' ? 'DeepL' : usedSource === 'byok' ? 'BYOK精译' : '免Key机翻',
-          );
-          if (fallbackNotice) setTranslateNotice(fallbackNotice);
-
-          const entries = Object.entries(batchResult).map(([blockHash, zh]) => ({
-            blockHash,
-            zh,
-            source: usedSource,
-          }));
-          if (entries.length > 0) {
-            await savePaperTranslations(id, entries);
-            const merged = { ...translationsRef.current, ...batchResult };
-            translationsRef.current = merged;
-            setTranslations(merged);
-          }
-        } catch (err) {
-          if (controller.signal.aborted) return;
-          setTranslateNotice(err instanceof Error ? err.message : '翻译请求失败');
-          pendingQueueRef.current = [];
-          break;
-        }
-      }
-    } finally {
-      isDrainingRef.current = false;
-      setTranslatingHashes(new Set());
-      if (translateAbortRef.current === controller) {
-        translateAbortRef.current = null;
-      }
-    }
-  }, [blockByHash, id, paper]);
+  }, [id, paper, markdown, prefs.bilingualMode, allBlocks, translatableBlocks, enqueueTranslationHashes]);
 
   const handleRefreshGithubReadme = useCallback(async () => {
     if (!paper || refreshingReadme) return;
@@ -720,22 +1001,13 @@ export function ReaderPage() {
     }
   }, [paper, refreshingReadme]);
 
-  // Enqueue visible blocks reported by MarkdownRenderer's IntersectionObserver
+  // Enqueue visible blocks reported by MarkdownRenderer's dual-tier IntersectionObserver
   const handleBlocksVisible = useCallback(
-    (hashes: string[]) => {
+    (hashes: string[], priority: 'viewport' | 'prefetch' = 'viewport') => {
       if (prefs.bilingualMode === 'original' || !paper || !id) return;
-      let added = false;
-      for (const h of hashes) {
-        if (!translationsRef.current[h] && blockByHash.has(h) && !pendingQueueRef.current.includes(h)) {
-          pendingQueueRef.current.push(h);
-          added = true;
-        }
-      }
-      if (added) {
-        void drainTranslationQueue();
-      }
+      enqueueTranslationHashes(hashes, priority === 'viewport' ? 'urgent' : 'prefetch');
     },
-    [blockByHash, drainTranslationQueue, id, paper, prefs.bilingualMode],
+    [enqueueTranslationHashes, id, paper, prefs.bilingualMode],
   );
 
   const handleTranslateAllRemaining = useCallback(() => {
@@ -744,9 +1016,8 @@ export function ReaderPage() {
       .filter((b) => !translationsRef.current[b.hash])
       .map((b) => b.hash);
     if (remaining.length === 0) return;
-    pendingQueueRef.current = remaining;
-    void drainTranslationQueue();
-  }, [drainTranslationQueue, id, paper, translatableBlocks]);
+    enqueueTranslationHashes(remaining, 'prefetch');
+  }, [enqueueTranslationHashes, id, paper, translatableBlocks]);
 
   const handleForceRetranslate = useCallback(async () => {
     if (!paper || !id) return;
@@ -755,11 +1026,16 @@ export function ReaderPage() {
     translationsRef.current = {};
     setTranslations({});
 
-    pendingQueueRef.current = translatableBlocks.slice(0, 12).map((b) => b.hash);
-    void drainTranslationQueue();
-  }, [drainTranslationQueue, id, paper, stopTranslation, translatableBlocks]);
+    enqueueTranslationHashes(
+      translatableBlocks.slice(0, 12).map((b) => b.hash),
+      'urgent',
+    );
+  }, [enqueueTranslationHashes, id, paper, stopTranslation, translatableBlocks]);
 
   const handleSetTranslationEngine = (engine: TranslationEngine) => {
+    if (engineConfigRef.current) {
+      engineConfigRef.current = { ...engineConfigRef.current, engine };
+    }
     void handleUpdatePrefs({ translationEngine: engine });
     setActiveEngineLabel(
       engine === 'deepl' ? 'DeepL' : engine === 'byok' ? 'BYOK精译' : '免Key机翻',
@@ -773,27 +1049,83 @@ export function ReaderPage() {
     void handleUpdatePrefs({ bilingualMode: mode });
   };
 
+  // Listen for URL/PDF or live rendered DOM HTML extracted from Android's embedded In-App Mirror WebView,
+  // converting it directly into App-native Markdown + native TOC headings (overwriting the abstract).
+  useEffect(() => {
+    const unsubUrl = subscribeInAppMirrorImport((mirrorUrl) => {
+      void handleForceRefreshFullText(mirrorUrl);
+    });
+    const unsubHtml = subscribeInAppMirrorHtmlImport(({ url, title, html }) => {
+      const currentPaper = paperRef.current;
+      if (!currentPaper) return;
+      const baseUrl = url || currentPaper.links.primary_url || 'https://europepmc.org/';
+      const extractedBody = extractReadableWebArticleMarkdown(html, baseUrl).trim();
+      if (extractedBody.length < 180) {
+        if (url) void handleForceRefreshFullText(url);
+        return;
+      }
+      const headingTitle = currentPaper.title_en || title || currentPaper.title_zh;
+      const finalMd = extractedBody.startsWith('# ')
+        ? extractedBody
+        : `# ${headingTitle}\n\n${extractedBody}`;
+      const tocCount = extractTocHeadings(finalMd).length;
+      const updatedPaper: PaperItem = {
+        ...currentPaper,
+        content_source: 'web_article',
+        open_access: true,
+      };
+      setPaper(updatedPaper);
+      setMarkdown(finalMd);
+      setIngestionReport(null);
+      void saveCachedPapers([
+        {
+          id: updatedPaper.id,
+          workspaceId: getActiveWorkspaceId(),
+          date: updatedPaper.date,
+          paper: updatedPaper,
+          markdown: finalMd,
+          source: 'live_custom',
+          updatedAt: Date.now(),
+        },
+      ]);
+      setQuoteToast({
+        text: `已导入正文与目录至 App 原生排版（${finalMd.length.toLocaleString()} 字 · ${tocCount} 节目录）`,
+      });
+    });
+    return () => {
+      unsubUrl();
+      unsubHtml();
+    };
+  }, [handleForceRefreshFullText]);
+
   const translatedCount = useMemo(
     () => translatableBlocks.filter((b) => Boolean(translations[b.hash])).length,
     [translatableBlocks, translations],
   );
-  const remainingCount = Math.max(0, translatableBlocks.length - translatedCount);
   const isTranslating = translatingHashes.size > 0;
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pb-28">
       {/* Top sticky reader header (solid opaque surface avoids Android WebView per-frame backdrop-blur GPU stalls) */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] shadow-[0_4px_16px_rgba(0,0,0,0.05)]">
         <div className="mx-auto max-w-2xl px-3 h-12 flex items-center justify-between gap-2 min-w-0">
-          <Link
-            to="/"
+          <button
+            type="button"
             data-testid="reader-back-btn"
             aria-label={t('返回列表', 'Back to feed')}
-            className="shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]"
+            onClick={() => {
+              const histIdx = (window.history.state as { idx?: number } | null)?.idx;
+              if (typeof histIdx === 'number' && histIdx > 0) {
+                navigate(-1);
+              } else {
+                navigate('/');
+              }
+            }}
+            className="shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] sp-press"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>{t('列表', 'Feed')}</span>
-          </Link>
+          </button>
 
           <p className="flex-1 min-w-0 text-xs font-semibold text-[var(--text)] truncate text-center">
             {(isEn ? paper?.title_en : paper?.title_zh) ?? id ?? t('精读', 'Reader')}
@@ -814,7 +1146,7 @@ export function ReaderPage() {
                 onClick={() => void toggleBookmark(paper)}
                 aria-label={isBookmarked ? '取消收藏' : '收藏论文'}
                 aria-pressed={isBookmarked}
-                className={`rounded-lg p-1.5 transition-colors ${
+                className={`rounded-lg p-1.5 sp-press ${
                   isBookmarked
                     ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
                     : 'text-[var(--text-muted)] hover:bg-[var(--surface-muted)]'
@@ -826,39 +1158,39 @@ export function ReaderPage() {
           </div>
         </div>
         {/* Thin reading progress bar (GPU scaleX transform, zero layout reflow) */}
-        <div className="h-[2px] w-full bg-[var(--surface-muted)] overflow-hidden">
+        <div className="h-[2.5px] w-full bg-[var(--surface-muted)] overflow-hidden">
           <div
             ref={progressBarRef}
-            className="h-full w-full origin-left bg-[var(--accent)]"
+            className="h-full w-full origin-left bg-gradient-to-r from-[var(--accent)] via-emerald-400 to-[var(--accent-secondary)] transition-transform duration-100 ease-out"
             style={{ transform: 'scaleX(0)', willChange: 'transform' }}
           />
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl px-3.5 pt-4 min-w-0">
+      <main className="mx-auto w-full max-w-3xl px-0 sm:px-4 pt-3 min-w-0">
         {loading ? (
-          <div className="space-y-4">
-            <div className="h-14 rounded-xl bg-[var(--surface)] animate-pulse" />
-            <div className="h-52 rounded-2xl bg-[var(--surface)] animate-pulse" />
-            <div className="h-80 rounded-xl bg-[var(--surface)] animate-pulse" />
+          <div className="space-y-4 px-3 sm:px-0 sp-page-enter">
+            <div className="h-14 rounded-xl sp-skeleton" />
+            <div className="h-52 rounded-2xl sp-skeleton" />
+            <div className="h-80 rounded-xl sp-skeleton" />
           </div>
         ) : error || !paper ? (
-          <div className="mt-8 rounded-2xl border border-red-500/30 bg-red-500/5 p-6 text-center space-y-3">
+          <div className="mx-3 sm:mx-0 mt-8 rounded-2xl border border-red-500/30 bg-red-500/5 p-6 text-center space-y-3 sp-page-enter">
             <p className="text-sm font-medium text-red-500">{error ?? '论文不存在'}</p>
             <Link
               to="/"
-              className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white"
+              className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white sp-press"
             >
               返回首页
             </Link>
           </div>
         ) : (
-          <article className="space-y-5 min-w-0">
+          <article className="space-y-4 min-w-0 sp-page-enter">
             {/* Resume reading banner */}
             {resumeProgress !== null && (
               <div
                 data-testid="resume-banner"
-                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent-text)]"
+                className="mx-3 sm:mx-0 animate-sp-hud flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent-text)]"
               >
                 <span className="truncate">
                   {t(`上次读到 ${resumeProgress}%，是否继续？`, `Resume reading at ${resumeProgress}%?`)}
@@ -885,7 +1217,7 @@ export function ReaderPage() {
             )}
 
             {/* Paper Title & Meta */}
-            <header className="space-y-2 min-w-0">
+            <header className="space-y-2 px-3 sm:px-0 min-w-0">
               <h1
                 data-testid="reader-title-zh"
                 className="text-xl font-bold leading-snug text-[var(--text)] break-words"
@@ -893,7 +1225,7 @@ export function ReaderPage() {
                 {isEn ? paper.title_en : paper.title_zh}
               </h1>
               {!isEn && paper.title_en.trim() !== paper.title_zh.trim() && (
-                <p className="text-[15px] font-medium leading-snug text-[var(--reader-orig-text)] break-words">
+                <p className="text-[17px] font-bold leading-snug text-[var(--reader-orig-text)] break-words">
                   {paper.title_en}
                 </p>
               )}
@@ -940,391 +1272,59 @@ export function ReaderPage() {
             {/* Collapsible 5-Minute Study Card */}
             <StudyCardPanel paper={paper} />
 
-            {/* Bilingual Translation & Prerequisite Knowledge Tree Bar */}
-            <div
-              data-testid="bilingual-control-bar"
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 space-y-2"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface-muted)] p-0.5">
-                  {(
-                    [
-                      { key: 'original', label: t('原文', 'Original') },
-                      { key: 'bilingual', label: t('双语对照', 'Bilingual') },
-                      { key: 'zh', label: t('纯中文', 'Chinese') },
-                    ] as const
-                  ).map((item) => {
-                    const active = prefs.bilingualMode === item.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        data-testid={`bilingual-mode-${item.key}`}
-                        onClick={() => handleSetBilingualMode(item.key)}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                          active
-                            ? 'bg-[var(--accent)] text-[var(--btn-accent-text)] shadow-xs'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        {item.key === 'bilingual' && <Languages className="w-3.5 h-3.5" />}
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {prefs.bilingualMode !== 'original' &&
-                    (isTranslating ? (
-                      <button
-                        type="button"
-                        data-testid="bilingual-stop-btn"
-                        onClick={stopTranslation}
-                        className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-semibold text-red-500"
-                      >
-                        <Square className="w-3 h-3" />
-                        <span>{t('停止', 'Stop')}</span>
-                      </button>
-                    ) : (
-                      <>
-                        {remainingCount > 0 && (
-                          <button
-                            type="button"
-                            data-testid="bilingual-translate-all-btn"
-                            onClick={handleTranslateAllRemaining}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]"
-                          >
-                            <span>{t(`译全文(${remainingCount})`, `All (${remainingCount})`)}</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          data-testid="bilingual-retranslate-btn"
-                          onClick={() => void handleForceRetranslate()}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          <span>{t('重译', 'Redo')}</span>
-                        </button>
-                      </>
-                    ))}
-
-                  <button
-                    type="button"
-                    data-testid="reader-refresh-fulltext-btn"
-                    disabled={refreshingFullText}
-                    onClick={() => void handleForceRefreshFullText()}
-                    title={t('在线重新拉取完整正文', 'Refetch full text online')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-50"
-                  >
-                    {refreshingFullText ? (
-                      <Loader2 className="w-3 h-3 animate-spin text-[var(--accent)]" />
-                    ) : (
-                      <RefreshCw className="w-3 h-3" />
-                    )}
-                    <span>{refreshingFullText ? t('拉取中', 'Fetching') : t('刷新全文', 'Refresh')}</span>
-                  </button>
-
-                  {(() => {
-                    const directPdfHref = safeExternalHttpUrl(
-                      ingestionReport?.discoveredPdfUrl ?? paper.links.pdf_url,
-                    );
-                    const externalHref =
-                      directPdfHref ??
-                      safeExternalHttpUrl(
-                        paper.links.primary_url ??
-                          paper.links.arxiv_url ??
-                          paper.links.hf_url ??
-                          paper.links.github_repo,
-                      );
-                    if (!externalHref) return null;
-                    return (
-                      <a
-                        href={externalHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        data-testid="reader-download-pdf-link"
-                        title={directPdfHref ? t('打开或下载原始 PDF', 'Open / download original PDF') : t('打开论文原始页面', 'Open source page')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300 hover:border-emerald-500"
-                      >
-                        <Download className="w-3 h-3" />
-                        <span>{directPdfHref ? t('下载 PDF', 'PDF') : t('原站下载', 'Source')}</span>
-                      </a>
-                    );
-                  })()}
-
-                  <Link
-                    to={`/map?paperId=${encodeURIComponent(paper.id)}`}
-                    data-testid="reader-goto-map-btn"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-text)] hover:opacity-90"
-                  >
-                    <Network className="w-3.5 h-3.5" />
-                    <span>{t('反推前置树', 'Prereq Tree')}</span>
-                  </Link>
-                </div>
-              </div>
-
-              {prefs.bilingualMode !== 'original' && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
-                  <span data-testid="bilingual-status" className="inline-flex items-center gap-1">
-                    {isTranslating && <Loader2 className="w-3 h-3 animate-spin text-[var(--accent)]" />}
-                    {isTranslating
-                      ? `${activeEngineLabel} 按视口翻译中（${translatedCount}/${translatableBlocks.length} 段）...`
-                      : `已缓存 ${translatedCount}/${translatableBlocks.length} 段 · 引擎：`}
-                  </span>
-                  <div className="inline-flex items-center gap-1 rounded-md bg-[var(--surface-muted)] p-0.5">
-                    {(
-                      [
-                        { id: 'deepl', label: 'DeepL' },
-                        { id: 'free_nmt', label: '免Key机翻' },
-                        { id: 'byok', label: 'BYOK' },
-                      ] as const
-                    ).map((eng) => {
-                      const active = (prefs.translationEngine ?? 'free_nmt') === eng.id;
-                      return (
-                        <button
-                          key={eng.id}
-                          type="button"
-                          data-testid={`translate-engine-${eng.id}`}
-                          onClick={() => handleSetTranslationEngine(eng.id)}
-                          className={`rounded px-1.5 py-0.5 text-[10.5px] font-semibold transition-colors ${
-                            active
-                              ? 'bg-[var(--surface)] text-[var(--accent)] shadow-xs'
-                              : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                          }`}
-                        >
-                          {eng.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {translateNotice && (
-                <p className="text-[11px] text-amber-600 dark:text-amber-400">{translateNotice}</p>
-              )}
-            </div>
-
-            {/* Background Full-Text Upgrade Progress Banner (non-blocking while user reads instant summary) */}
-            {upgradingFullText && (
+            {/* Single quiet 1-line status strip (ONLY shown when upgrading, abstract-only, or translation error;
+                all Display, Translation, Full-Text & Mirror controls live cleanly inside the bottom 「排版」 drawer) */}
+            {upgradingFullText ? (
               <div
                 data-testid="reader-upgrading-banner"
-                className="flex items-center gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent-text)]"
+                className="mx-3 sm:mx-0 flex items-center gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-1.5 text-[11.5px] text-[var(--accent-text)]"
               >
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                <span>
-                  正在自动分析「{sourceProfile?.kindLabel ?? '文献来源'}」并检索开放全文（PMC / TeX / PDF / OA 镜像），你可先阅读精读卡与摘要…
+                <span className="truncate">
+                  {t(
+                    `正在自动检索「${sourceProfile?.kindLabel ?? '文献'}」开放全文…`,
+                    `Searching open-access full text (${sourceProfile?.kindLabel ?? 'source'})…`,
+                  )}
                 </span>
               </div>
-            )}
-
-            {/* Source Analysis & Ingestion Diagnostics + Alternate Mirror Import Panel */}
-            {!upgradingFullText &&
-              (Boolean(ingestionReport) ||
-                paper.content_source === 'abstract_only' ||
+            ) : (paper.content_source === 'abstract_only' ||
                 paper.content_source === 'rss_summary' ||
-                paper.content_source === 'pubmed_abstract') && (() => {
-                const isSummaryOnly =
-                  paper.content_source === 'abstract_only' ||
-                  paper.content_source === 'rss_summary' ||
-                  paper.content_source === 'pubmed_abstract';
-                const detectedKind =
-                  ingestionReport?.profile.kindLabel ?? sourceProfile?.kindLabel ?? '学术文献';
-                const statusSummary =
-                  ingestionReport?.summaryReason ??
-                  '当前仅展示摘要，可自动分析来源并检索合法开放全文 / 转换 TeX·PDF';
-                const hasBlocked = Boolean(
-                  ingestionReport?.paywallDetected || ingestionReport?.antiBotBlocked,
-                );
-                const disc = ingestionReport?.discoveredIds;
-                return (
-                  <div
-                    data-testid="reader-ingestion-panel"
-                    className={`rounded-xl border px-3 py-2.5 text-xs space-y-2 ${
-                      ingestionReport?.upgraded && !isSummaryOnly
-                        ? 'border-emerald-500/35 bg-emerald-500/5'
-                        : hasBlocked
-                          ? 'border-amber-500/40 bg-amber-500/5'
-                          : 'border-[var(--accent)]/35 bg-[var(--accent-soft)]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        {ingestionReport?.upgraded && !isSummaryOnly ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                        ) : hasBlocked ? (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                        ) : (
-                          <Radar className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                        )}
-                        <span className="shrink-0 rounded bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text)] border border-[var(--border)]">
-                          {detectedKind}
-                        </span>
-                        <span className="text-[var(--text-secondary)] truncate" title={statusSummary}>
-                          {statusSummary}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {ingestionReport && ingestionReport.attempts.length > 0 && (
-                          <button
-                            type="button"
-                            data-testid="reader-ingestion-trace-toggle"
-                            onClick={() => setIngestionTraceOpen((v) => !v)}
-                            className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[10.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]"
-                          >
-                            <span>链路({ingestionReport.attempts.length})</span>
-                            {ingestionTraceOpen ? (
-                              <ChevronUp className="w-3 h-3" />
-                            ) : (
-                              <ChevronDown className="w-3 h-3" />
-                            )}
-                          </button>
-                        )}
-                        {isSummaryOnly && (
-                          <>
-                            <button
-                              type="button"
-                              data-testid="reader-alt-url-toggle"
-                              onClick={() => setAlternateUrlOpen((v) => !v)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[10.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]"
-                            >
-                              <Link2 className="w-3 h-3" />
-                              <span>贴镜像</span>
-                            </button>
-                            <button
-                              type="button"
-                              data-testid="reader-smart-reingest-btn"
-                              disabled={refreshingFullText}
-                              onClick={() => void handleForceRefreshFullText()}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
-                            >
-                              {refreshingFullText ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <RefreshCw className="w-3 h-3" />
-                              )}
-                              <span>{refreshingFullText ? '分析中…' : '智能重抓'}</span>
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    {alternateUrlOpen && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          if (alternateUrlInput.trim()) {
-                            void handleForceRefreshFullText(alternateUrlInput);
-                          }
-                        }}
-                        className="flex items-center gap-1.5 pt-1 border-t border-[var(--border)]/60"
-                      >
-                        <input
-                          type="text"
-                          value={alternateUrlInput}
-                          onChange={(e) => setAlternateUrlInput(e.target.value)}
-                          data-testid="reader-alt-url-input"
-                          placeholder="粘贴 PDF / arXiv / PMC / DOI / GitHub 链接或编号"
-                          className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11.5px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          data-testid="reader-alt-url-submit"
-                          disabled={refreshingFullText || !alternateUrlInput.trim()}
-                          className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
-                        >
-                          {refreshingFullText ? '解析中' : '转入正文'}
-                        </button>
-                      </form>
-                    )}
-
-                    {ingestionTraceOpen && ingestionReport && (
-                      <div
-                        data-testid="reader-ingestion-trace"
-                        className="space-y-1.5 pt-1.5 border-t border-[var(--border)]/60 text-[11px]"
-                      >
-                        {disc && (disc.arxivId || disc.pmcid || disc.doi || disc.pmid || ingestionReport.discoveredPdfUrl) && (
-                          <div className="flex flex-wrap items-center gap-1">
-                            <span className="text-[var(--text-muted)]">已自动识别：</span>
-                            {disc.arxivId && (
-                              <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border)]">
-                                arXiv:{disc.arxivId}
-                              </span>
-                            )}
-                            {disc.pmcid && (
-                              <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border)]">
-                                {disc.pmcid}
-                              </span>
-                            )}
-                            {disc.pmid && (
-                              <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border)]">
-                                PMID:{disc.pmid}
-                              </span>
-                            )}
-                            {disc.doi && (
-                              <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border)]">
-                                DOI:{disc.doi}
-                              </span>
-                            )}
-                            {ingestionReport.discoveredPdfUrl && (
-                              <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border)]">
-                                OA PDF
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        <div className="space-y-1">
-                          {ingestionReport.attempts.map((att, idx) => (
-                            <div
-                              key={`${att.strategy}-${idx}`}
-                              className="flex items-start justify-between gap-2 rounded-lg bg-[var(--surface)]/80 px-2 py-1"
-                            >
-                              <div className="flex items-start gap-1.5 min-w-0">
-                                <span
-                                  className={`font-mono font-bold shrink-0 ${
-                                    att.status === 'success'
-                                      ? 'text-emerald-500'
-                                      : att.status === 'skipped'
-                                        ? 'text-[var(--text-muted)]'
-                                        : 'text-amber-500'
-                                  }`}
-                                >
-                                  {att.status === 'success' ? '✓' : att.status === 'skipped' ? '–' : '✗'}
-                                </span>
-                                <span className="font-medium text-[var(--text)] shrink-0">
-                                  {STRATEGY_LABELS[att.strategy] ?? att.strategy}
-                                </span>
-                                <span className="text-[var(--text-muted)] break-all">
-                                  {att.status === 'success' && att.charsExtracted
-                                    ? `${att.charsExtracted.toLocaleString()} 字`
-                                    : att.reason ?? ''}
-                                </span>
-                              </div>
-                              <span className="font-mono text-[10px] text-[var(--text-muted)] shrink-0 tabular-nums">
-                                {att.durationMs}ms
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                        {hasBlocked && (
-                          <p className="text-[10.5px] text-[var(--text-muted)] leading-relaxed">
-                            原出版商页面存在付费墙或人机校验，系统已通过 OpenAlex / Semantic Scholar / PMC / arXiv 检索合法开放版本；若你有作者主页 PDF 或预印本链接，可点上方「贴镜像」直接转入。
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
+                paper.content_source === 'pubmed_abstract') ? (
+              <div
+                data-testid="reader-summary-only-banner"
+                className="mx-3 sm:mx-0 flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/8 px-3 py-1.5 text-[11.5px]"
+              >
+                <span className="text-[var(--text-secondary)] truncate">
+                  {t('当前仅开放摘要 · 可在「排版」中提取全文或镜像', 'Summary only · Extract full text or mirrors in Display')}
+                </span>
+                <button
+                  type="button"
+                  data-testid="reader-open-fulltext-sheet-btn"
+                  onClick={() => openTypographySheet('fulltext')}
+                  className="sp-press shrink-0 inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--btn-accent-text)]"
+                >
+                  <FileSearch className="w-3 h-3" />
+                  <span>{t('全文/镜像', 'Full Text')}</span>
+                </button>
+              </div>
+            ) : translateNotice ? (
+              <div className="mx-3 sm:mx-0 flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/8 px-3 py-1.5 text-[11.5px] text-amber-700 dark:text-amber-300">
+                <span className="truncate">{translateNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => openTypographySheet('display')}
+                  className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold"
+                >
+                  {t('排版设置', 'Display')}
+                </button>
+              </div>
+            ) : null}
 
             {/* Streaming Markdown Body */}
-            <section className="pt-1 min-w-0">
+            <section className="pt-1 min-w-0 w-full">
               <MarkdownRenderer
                 markdown={markdown}
+                blocks={allBlocks}
                 fontSize={prefs.fontSize}
                 githubRepo={paper.links.github_repo}
                 bilingualMode={prefs.bilingualMode}
@@ -1384,12 +1384,39 @@ export function ReaderPage() {
             translatedCount={translatedCount}
             totalTranslatableCount={translatableBlocks.length}
             isTranslating={isTranslating}
-            onOpenToc={() => setTocOpen(true)}
+            activeEngineLabel={activeEngineLabel}
+            translateNotice={translateNotice}
+            onDismissTranslateNotice={() => setTranslateNotice(null)}
+            needsFullText={
+              paper.content_source === 'abstract_only' ||
+              paper.content_source === 'rss_summary' ||
+              paper.content_source === 'pubmed_abstract'
+            }
+            refreshingFullText={refreshingFullText}
+            discoveredPdfUrl={ingestionReport?.discoveredPdfUrl ?? null}
+            onRefreshFullText={() => void handleForceRefreshFullText()}
+            typographySheetRequest={typographySheetRequest}
+            renderFullTextPanel={(closePanel) => (
+              <ReaderFullTextPanel
+                paper={paper}
+                sourceProfile={sourceProfile}
+                ingestionReport={ingestionReport}
+                refreshingFullText={refreshingFullText}
+                activeAggregatorAttempt={activeAggregatorAttempt}
+                onRefreshFullText={(altUrl, provider) =>
+                  void handleForceRefreshFullText(altUrl, provider)
+                }
+                onCloseParent={closePanel}
+              />
+            )}
+            onOpenToc={handleOpenToc}
             onOpenNotes={() => setNotesOpen(true)}
           />
           <TocDrawer
             open={tocOpen}
             headings={headings}
+            activeHeadingId={activeTocHeadingId}
+            headingTranslations={headingTranslations}
             onClose={() => setTocOpen(false)}
             onSelect={handleSelectHeading}
           />

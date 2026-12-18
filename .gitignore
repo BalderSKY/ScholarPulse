@@ -17,4 +17,6 @@ android-shell/build/
 .env
 .env.*
 *.keystore
+*.p12
+*.jks
 .DS_Store

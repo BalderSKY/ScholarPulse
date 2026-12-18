@@ -209,19 +209,6 @@ export function WorkspaceSwitcher({
                 <div className="grid grid-cols-3 gap-1">
                   <button
                     type="button"
-                    data-testid="workspace-create-disc-medicine"
-                    aria-pressed={newDiscipline === 'medicine'}
-                    onClick={() => setNewDiscipline('medicine')}
-                    className={`rounded-lg border py-1 text-[10.5px] font-semibold ${
-                      newDiscipline === 'medicine'
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                        : 'border-[var(--border)] text-[var(--text-muted)]'
-                    }`}
-                  >
-                    🩺 医学
-                  </button>
-                  <button
-                    type="button"
                     data-testid="workspace-create-disc-ai"
                     aria-pressed={newDiscipline === 'ai-cs'}
                     onClick={() => setNewDiscipline('ai-cs')}
@@ -245,6 +232,19 @@ export function WorkspaceSwitcher({
                     }`}
                   >
                     🐙 GitHub
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="workspace-create-disc-medicine"
+                    aria-pressed={newDiscipline === 'medicine'}
+                    onClick={() => setNewDiscipline('medicine')}
+                    className={`rounded-lg border py-1 text-[10.5px] font-semibold ${
+                      newDiscipline === 'medicine'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border-[var(--border)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    🩺 医学
                   </button>
                 </div>
                 <button

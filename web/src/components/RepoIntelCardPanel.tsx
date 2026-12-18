@@ -53,7 +53,7 @@ export function RepoIntelCardPanel({
   return (
     <section
       data-testid="repo-intel-card"
-      className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 space-y-3 shadow-sm"
+      className="w-full rounded-none sm:rounded-2xl border-t border-b border-x-0 sm:border-x border-[var(--border-strong)] bg-[var(--surface)] px-3 py-3 sm:p-4 space-y-3 shadow-sm"
     >
       {/* Top Row: Category + Repo Slug + Refresh README */}
       <div className="flex flex-wrap items-center justify-between gap-2">

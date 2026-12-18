@@ -1,19 +1,35 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   ExternalLink,
   FileCode2,
   Loader2,
   Plus,
+  Radar,
   RefreshCw,
+  RotateCcw,
   Rss,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
+import {
+  FULLTEXT_AGGREGATOR_CATALOG,
+  getAggregatorDescriptor,
+  getFullTextAggregatorConfig,
+  resetFullTextAggregatorConfig,
+  saveFullTextAggregatorConfig,
+  subscribeAggregatorConfigChanges,
+  type FullTextAggregatorConfig,
+  type FullTextAggregatorId,
+} from '../../ingestion/index';
 import type {
   IntelSourceKind,
   IntelSourceRecord,
@@ -110,7 +126,53 @@ export function SourcesPanel({
 }: SourcesPanelProps) {
   const isMed = discipline === 'medicine';
   const isGithub = discipline === 'github-radar';
+  const [aggConfig, setAggConfig] = useState<FullTextAggregatorConfig>(() =>
+    getFullTextAggregatorConfig(),
+  );
+  const [aggExpanded, setAggExpanded] = useState(() => aggConfig.mode === 'custom');
   const [showAdd, setShowAdd] = useState(false);
+
+  useEffect(() => subscribeAggregatorConfigChanges(setAggConfig), []);
+
+  const enabledAggCount = aggConfig.priorityOrder.filter((id) =>
+    aggConfig.mode === 'auto_best' ? true : aggConfig.enabled[id],
+  ).length;
+
+  const handleAggModeChange = (mode: 'auto_best' | 'custom') => {
+    const next = saveFullTextAggregatorConfig({ mode });
+    setAggConfig(next);
+    if (mode === 'custom') setAggExpanded(true);
+  };
+
+  const handleToggleAgg = (id: FullTextAggregatorId) => {
+    const nextEnabled = {
+      ...aggConfig.enabled,
+      [id]: !aggConfig.enabled[id],
+    };
+    const next = saveFullTextAggregatorConfig({
+      mode: 'custom',
+      enabled: nextEnabled,
+    });
+    setAggConfig(next);
+  };
+
+  const handleMoveAgg = (id: FullTextAggregatorId, delta: -1 | 1) => {
+    const order = [...aggConfig.priorityOrder];
+    const idx = order.indexOf(id);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= order.length) return;
+    [order[idx], order[targetIdx]] = [order[targetIdx], order[idx]];
+    const next = saveFullTextAggregatorConfig({
+      mode: 'custom',
+      priorityOrder: order,
+    });
+    setAggConfig(next);
+  };
+
+  const handleResetAgg = () => {
+    const fresh = resetFullTextAggregatorConfig();
+    setAggConfig(fresh);
+  };
   const [showCatalog, setShowCatalog] = useState(false);
   const [catalogTier, setCatalogTier] = useState<'ALL' | JournalTier>('ALL');
   const [catalogAccessTier, setCatalogAccessTier] = useState<'ALL' | SourceAccessTier>('ALL');
@@ -312,6 +374,199 @@ export function SourcesPanel({
 
   return (
     <section data-testid="studio-sources-panel" className="space-y-3">
+      {/* Configurable In-App Full-Text Crawl & OA Aggregation System */}
+      <div
+        data-testid="sources-aggregator-config"
+        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Radar className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+              <p className="text-xs font-semibold text-[var(--text)]">
+                App 内全文爬取聚合系统
+              </p>
+              <span
+                data-testid="aggregator-mode-badge"
+                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${
+                  aggConfig.mode === 'auto_best'
+                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-500 dark:text-emerald-300'
+                    : 'border-[var(--accent)]/45 bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                }`}
+              >
+                {aggConfig.mode === 'auto_best'
+                  ? '自动选取最佳（默认）'
+                  : `自定义 · ${enabledAggCount}/${FULLTEXT_AGGREGATOR_CATALOG.length} 启用`}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)] leading-relaxed">
+              打开文献时在 App 内免跳转直抓正文（XML / TeX / 开放 PDF），不跳转外部浏览器
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="aggregator-expand-btn"
+            onClick={() => setAggExpanded((v) => !v)}
+            className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]"
+          >
+            <span>{aggExpanded ? '收起' : '配置'}</span>
+            {aggExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--surface-muted)] p-1">
+          <button
+            type="button"
+            data-testid="aggregator-mode-auto"
+            aria-pressed={aggConfig.mode === 'auto_best'}
+            onClick={() => handleAggModeChange('auto_best')}
+            className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              aggConfig.mode === 'auto_best'
+                ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm border border-[var(--border)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            自动选取最佳（默认）
+          </button>
+          <button
+            type="button"
+            data-testid="aggregator-mode-custom"
+            aria-pressed={aggConfig.mode === 'custom'}
+            onClick={() => handleAggModeChange('custom')}
+            className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              aggConfig.mode === 'custom'
+                ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm border border-[var(--border)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            自定义源与优先级
+          </button>
+        </div>
+
+        {aggExpanded && (
+          <div data-testid="aggregator-provider-list" className="space-y-2 pt-1 border-t border-[var(--border)]/60">
+            <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)]">
+              <span>
+                {aggConfig.mode === 'auto_best'
+                  ? '当前由系统按响应速度与全文质量自动并行择优；切换任一开关将转为自定义模式'
+                  : '按以下优先顺序在 App 内依次尝试抓取全文'}
+              </span>
+              {aggConfig.mode === 'custom' && (
+                <button
+                  type="button"
+                  data-testid="aggregator-reset-btn"
+                  onClick={handleResetAgg}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)]"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  <span>恢复自动最佳</span>
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              {aggConfig.priorityOrder.map((id, idx) => {
+                const desc = getAggregatorDescriptor(id);
+                const active = aggConfig.mode === 'auto_best' ? true : Boolean(aggConfig.enabled[id]);
+                const capClass =
+                  desc.capability === 'in_app_api'
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+                    : desc.capability === 'in_app_probe'
+                      ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300'
+                      : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]';
+                return (
+                  <div
+                    key={id}
+                    data-testid={`aggregator-row-${id}`}
+                    className={`rounded-xl border px-2.5 py-2 transition ${
+                      active
+                        ? 'border-[var(--border)] bg-[var(--surface-muted)]/35'
+                        : 'border-[var(--border)]/50 bg-[var(--surface-muted)]/15 opacity-60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-[var(--text-muted)] w-4">
+                            {idx + 1}.
+                          </span>
+                          <span className="text-[11.5px] font-semibold text-[var(--text)]">
+                            {desc.name}
+                          </span>
+                          <span className={`rounded border px-1.5 py-0.5 text-[9.5px] font-mono font-semibold ${capClass}`}>
+                            {desc.badgeZh}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 pl-5 text-[10.5px] text-[var(--text-muted)] leading-snug">
+                          {desc.descZh}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {aggConfig.mode === 'custom' && (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={`上移 ${desc.name}`}
+                              data-testid={`aggregator-up-${id}`}
+                              disabled={idx === 0}
+                              onClick={() => handleMoveAgg(id, -1)}
+                              className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--text-secondary)] disabled:opacity-30"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`下移 ${desc.name}`}
+                              data-testid={`aggregator-down-${id}`}
+                              disabled={idx === aggConfig.priorityOrder.length - 1}
+                              onClick={() => handleMoveAgg(id, 1)}
+                              className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--text-secondary)] disabled:opacity-30"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={active}
+                          data-testid={`aggregator-toggle-${id}`}
+                          onClick={() => handleToggleAgg(id)}
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold border transition ${
+                            active
+                              ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {active ? '已启用' : '已关闭'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {id === 'core' && active && (
+                      <div className="mt-2 pl-5 flex items-center gap-1.5">
+                        <input
+                          type="password"
+                          value={aggConfig.coreApiKey ?? ''}
+                          onChange={(e) => {
+                            const next = saveFullTextAggregatorConfig({ coreApiKey: e.target.value });
+                            setAggConfig(next);
+                          }}
+                          data-testid="aggregator-core-key-input"
+                          placeholder="可选：CORE 免费 API Key（留空自动免 Key 尝试）"
+                          className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[10.5px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Top Action Strip */}
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

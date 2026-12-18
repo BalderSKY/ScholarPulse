@@ -102,7 +102,7 @@ export function NotesExportSheet({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 backdrop-blur-[1px]"
+      className="sp-backdrop-in fixed inset-0 z-40 flex items-end justify-center bg-black/45 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -111,9 +111,12 @@ export function NotesExportSheet({
         aria-modal="true"
         aria-label="笔记与导出"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-t-2xl border-t border-[var(--border)] bg-[var(--surface-elevated)] shadow-2xl safe-pb"
+        className="sp-sheet-up w-full max-w-2xl rounded-t-2xl border-t border-[var(--border-strong)] bg-[var(--surface-elevated)] shadow-2xl safe-pb"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+        <div className="flex justify-center pt-2 pb-0.5">
+          <span className="h-1 w-10 rounded-full bg-[var(--border-strong)]/80" />
+        </div>
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)]">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
             <StickyNote className="w-4 h-4 text-[var(--accent)]" />
             <span>{t('笔记与 Markdown 导出', 'Notes & Markdown Export')}</span>

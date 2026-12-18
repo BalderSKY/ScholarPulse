@@ -291,7 +291,7 @@ export const ChatMessageBody = memo(function ChatMessageBody({
             )}
           </button>
           {showReasoningBody && (
-            <div className="border-t border-violet-500/20 px-2.5 py-2 text-[11px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-wrap max-h-56 overflow-y-auto">
+            <div className="sp-panel-expand border-t border-violet-500/20 px-2.5 py-2 text-[11px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-wrap max-h-56 overflow-y-auto">
               {mergedReasoning}
             </div>
           )}
@@ -309,8 +309,12 @@ export const ChatMessageBody = memo(function ChatMessageBody({
             {parsed.content}
           </ReactMarkdown>
         ) : streaming ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+          <span className="inline-flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <span className="inline-flex items-center gap-1" aria-hidden="true">
+              <span className="sp-typing-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]" style={{ animationDelay: '0ms' }} />
+              <span className="sp-typing-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]" style={{ animationDelay: '150ms' }} />
+              <span className="sp-typing-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]" style={{ animationDelay: '300ms' }} />
+            </span>
             <span>{isActivelyThinking ? '思考中，即将输出回答...' : '正在生成回复...'}</span>
           </span>
         ) : null}

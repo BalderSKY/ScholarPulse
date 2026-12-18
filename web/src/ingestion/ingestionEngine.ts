@@ -29,12 +29,19 @@ import {
   type IngestionOutcome,
   type IngestionStrategyId,
   type IngestionTransport,
+  type OaDiscoveryResult,
   type SourceIdentifiers,
   type SourceProfile,
   type StrategyAttempt,
   type TextFetchResult,
 } from './contracts';
 import { discoverLegalOaMirrors, probeHtmlDocument } from './oaDiscovery';
+import {
+  getFullTextAggregatorConfig,
+  isAggregatorActive,
+  type FullTextAggregatorConfig,
+  type FullTextAggregatorId,
+} from './aggregatorConfig';
 import {
   analyzePaperSource,
   analyzeRawSourceInput,
@@ -197,14 +204,73 @@ function transportToFeedAdapter(transport: IngestionTransport): FeedHttpAdapter 
   };
 }
 
+const STANDARD_SECTION_HEADING_RE =
+  /^(?:(?:\d+(?:\.\d+)*\.?\s+))?(Abstract|Introduction|Background|Related\s+Work|Methods?|Materials?\s+and\s+Methods?|Methodology|Experimental\s+Setup|Experiments?|Results?|Results?\s+and\s+Discussion|Discussion|Limitations?|Conclusions?|Concluding\s+Remarks|Acknowledgments?|Acknowledgements?|Funding|References|Bibliography|Appendix(?:\s+[A-Z0-9]+)?)$/i;
+
+/**
+ * Converts plain extracted academic full text (e.g. CORE API v3 fullText) into clean App-native
+ * Markdown with real `##` / `###` section headings so the native TOC drawer populates automatically.
+ */
+export function formatStructuredTextToNativeMarkdown(
+  title: string,
+  rawFullText: string,
+): string {
+  const normalized = rawFullText
+    .replace(/\r\n/g, '\n')
+    .replace(/\u0000/g, '')
+    .trim();
+  const blocks = normalized
+    .split(/\n{2,}/)
+    .map((b) => b.replace(/[ \t]+/g, ' ').trim())
+    .filter((b) => b.length > 0);
+
+  const out: string[] = [`# ${title}`];
+  for (const block of blocks) {
+    const singleLine = !block.includes('\n');
+    if (singleLine && block.length <= 72 && STANDARD_SECTION_HEADING_RE.test(block)) {
+      const hasSubLevel = /^\d+\.\d+/.test(block);
+      out.push(`${hasSubLevel ? '###' : '##'} ${block}`);
+    } else {
+      out.push(block);
+    }
+  }
+  return out.join('\n\n');
+}
+
+const STRUCTURED_ABSTRACT_SECTION_RE =
+  /\b(Background|Objective|Objectives|Purpose|Aim|Aims|Methods|Methodology|Patients\s+and\s+Methods|Materials\s+and\s+Methods|Results|Findings|Discussion|Conclusion|Conclusions|Interpretation|Significance|Funding)\s*:\s*/gi;
+
+function formatAbstractWithNativeSubheadings(abstractText: string): string {
+  const trimmed = abstractText.trim();
+  const matches = Array.from(trimmed.matchAll(STRUCTURED_ABSTRACT_SECTION_RE));
+  if (matches.length < 2) {
+    return trimmed;
+  }
+  const sections: string[] = [];
+  const lead = trimmed.slice(0, matches[0].index ?? 0).trim();
+  if (lead) sections.push(lead);
+  for (let i = 0; i < matches.length; i += 1) {
+    const m = matches[i];
+    const label = m[1].trim();
+    const start = (m.index ?? 0) + m[0].length;
+    const end = i + 1 < matches.length ? (matches[i + 1].index ?? trimmed.length) : trimmed.length;
+    const body = trimmed.slice(start, end).trim();
+    if (body) {
+      sections.push(`### ${label}\n\n${body}`);
+    }
+  }
+  return sections.join('\n\n');
+}
+
 function buildEnrichedFallbackMarkdown(params: {
   paper: PaperItem;
   extraAbstract?: string;
+  oaMeta?: OaDiscoveryResult | null;
   paywallDetected: boolean;
   antiBotBlocked: boolean;
   summaryReason: string;
 }): string {
-  const { paper, extraAbstract, paywallDetected, antiBotBlocked, summaryReason } = params;
+  const { paper, extraAbstract, oaMeta, paywallDetected, antiBotBlocked, summaryReason } = params;
   const parts: string[] = [`# ${paper.title_en}`];
 
   const primaryAbstract =
@@ -213,15 +279,63 @@ function buildEnrichedFallbackMarkdown(params: {
       : paper.hf_ai_summary?.trim();
 
   if (primaryAbstract) {
-    parts.push('## 摘要 / 开放节选', primaryAbstract);
+    parts.push('## Abstract · 完整摘要', formatAbstractWithNativeSubheadings(primaryAbstract));
   } else if (paper.study_card.pain_point || paper.study_card.key_results) {
     const lines = [paper.study_card.pain_point, paper.study_card.key_results].filter(
       (s, i, arr) => Boolean(s?.trim()) && arr.indexOf(s) === i,
     );
-    if (lines.length > 0) parts.push('## 核心摘要', lines.join('\n\n'));
+    if (lines.length > 0) parts.push('## Abstract · 核心摘要', lines.join('\n\n'));
+  }
+
+  // Structured bibliographic & institutional metadata aggregated from Europe PMC / OpenAlex / S2
+  const metaBullets: string[] = [];
+  const journalName = oaMeta?.journal || paper.journal;
+  if (journalName) metaBullets.push(`- **期刊 / 来源**：${journalName}`);
+  if (oaMeta?.pubDate || paper.date) metaBullets.push(`- **发表时间**：${oaMeta?.pubDate || paper.date}`);
+  const doi = oaMeta?.doi || paper.identifiers?.doi;
+  const pmid = oaMeta?.pmid || paper.identifiers?.pmid;
+  const pmcid = oaMeta?.pmcid || paper.identifiers?.pmcid;
+  const idChips = [
+    doi ? `DOI: \`${doi}\`` : '',
+    pmid ? `PMID: \`${pmid}\`` : '',
+    pmcid ? `PMCID: \`${pmcid}\`` : '',
+  ].filter(Boolean);
+  if (idChips.length > 0) metaBullets.push(`- **学术编号**：${idChips.join(' · ')}`);
+  if (oaMeta?.oaStatus) {
+    metaBullets.push(
+      `- **开放获取状态**：${oaMeta.isOa ? `开放获取 (${oaMeta.oaStatus})` : oaMeta.oaStatus}`,
+    );
+  }
+  if (typeof oaMeta?.citedByCount === 'number' && oaMeta.citedByCount > 0) {
+    metaBullets.push(`- **被引次数**：${oaMeta.citedByCount}`);
+  }
+  if (oaMeta?.affiliations && oaMeta.affiliations.length > 0) {
+    metaBullets.push(`- **作者机构**：${oaMeta.affiliations.join('；')}`);
+  }
+  if (metaBullets.length > 0) {
+    parts.push('## Study Metadata · 文献脉络与机构', metaBullets.join('\n'));
+  }
+
+  // Aggregated keywords, MeSH terms & funding grants
+  const topicBullets: string[] = [];
+  const meshList =
+    oaMeta?.meshTerms && oaMeta.meshTerms.length > 0 ? oaMeta.meshTerms : paper.mesh_terms ?? [];
+  if (meshList.length > 0) {
+    topicBullets.push(`- **MeSH 医学主题词**：${meshList.join('、')}`);
+  }
+  if (oaMeta?.keywords && oaMeta.keywords.length > 0) {
+    topicBullets.push(`- **关键词**：${oaMeta.keywords.join('、')}`);
+  }
+  if (oaMeta?.grants && oaMeta.grants.length > 0) {
+    topicBullets.push(`- **基金资助**：${oaMeta.grants.join('；')}`);
+  }
+  if (topicBullets.length > 0) {
+    parts.push('## Topics & Funding · 主题词与资助', topicBullets.join('\n'));
   }
 
   const linkUrl =
+    oaMeta?.oaPdfUrls[0] ||
+    oaMeta?.oaLandingUrls[0] ||
     paper.links.primary_url ||
     paper.links.project_page ||
     paper.links.arxiv_url ||
@@ -229,17 +343,17 @@ function buildEnrichedFallbackMarkdown(params: {
     paper.links.github_repo;
 
   const reasonPrefix = paywallDetected
-    ? '源站存在付费墙/订阅限制，且未检索到开放获取镜像'
+    ? '原出版商存在订阅墙限制，暂未获取到直连开放 PDF/XML'
     : antiBotBlocked
-      ? '源站开启人机校验/反爬门禁，且未检索到开放获取镜像'
-      : summaryReason || '当前源仅提供开放摘要或暂不可直连全文';
+      ? '原出版商开启人机校验，暂无法后台直拉全文'
+      : summaryReason || '当前源暂仅公开摘要与结构化题录';
 
   if (linkUrl) {
     parts.push(
-      `> ${reasonPrefix}。你可在上方粘贴开放 PDF/arXiv 镜像链接导入，或直接前往原站阅读：[查看原文](${linkUrl})`,
+      `## Full-Text Access · 正文导入提示\n\n> ${reasonPrefix}。可点击上方「内置提取原文」在 App 内载入页面后一键「提取正文与目录」覆盖本页并保持 App 原生双语排版，或查看原站：[查看原文](${linkUrl})`,
     );
   } else {
-    parts.push(`> ${reasonPrefix}。`);
+    parts.push(`## Full-Text Access · 正文导入提示\n\n> ${reasonPrefix}。`);
   }
   return parts.join('\n\n');
 }
@@ -251,6 +365,10 @@ export interface IngestPaperOptions {
   alternateUrl?: string;
   /** Override skip-title-search in tests when desired. */
   allowArxivTitleSearch?: boolean;
+  /** Optional full-text aggregator configuration override (defaults to persisted user config). */
+  aggregatorConfig?: FullTextAggregatorConfig;
+  /** Optional specific aggregator to prioritize for in-app full-text extraction. */
+  preferredProvider?: FullTextAggregatorId;
 }
 
 /**
@@ -265,6 +383,8 @@ export async function ingestPaperFullText(
 ): Promise<IngestionOutcome> {
   const transport = options?.transport ?? createDefaultIngestionTransport();
   const signal = options?.signal;
+  const aggregatorConfig = options?.aggregatorConfig ?? getFullTextAggregatorConfig();
+  const preferredProvider = options?.preferredProvider;
   const feedAdapter = options?.transport
     ? transportToFeedAdapter(transport)
     : createDefaultFeedHttpAdapter();
@@ -303,6 +423,7 @@ export async function ingestPaperFullText(
   let paywallDetected = false;
   let antiBotBlocked = false;
   let enrichedAbstract: string | undefined;
+  let lastOaMeta: OaDiscoveryResult | null = null;
 
   const triedPdfUrls = new Set<string>();
   const triedHtmlUrls = new Set<string>();
@@ -852,9 +973,12 @@ export async function ingestPaperFullText(
         title: paper.title_en,
         allowArxivTitleSearch: options?.allowArxivTitleSearch ?? true,
         signal,
+        aggregatorConfig,
+        preferredProvider,
       },
       transport,
     );
+    lastOaMeta = oa;
 
     if (oa.abstractText && (!enrichedAbstract || oa.abstractText.length > enrichedAbstract.length)) {
       enrichedAbstract = oa.abstractText;
@@ -924,6 +1048,25 @@ export async function ingestPaperFullText(
       if (/(?:pubmed\.ncbi\.nlm\.nih\.gov|doi\.org)/i.test(landingUrl)) continue;
       const { outcome } = await tryHtmlProbeAndExtract(landingUrl);
       if (outcome) return outcome;
+    }
+
+    // 5. Try CORE API v3 structured fullText directly into native Markdown + TOC headings
+    if (oa.coreFullText && oa.coreFullText.length >= 1000) {
+      const md = formatStructuredTextToNativeMarkdown(paper.title_en, oa.coreFullText);
+      pushAttempt({
+        strategy: 'oa_mirror_discovery',
+        label: 'CORE 开放全文直转',
+        status: 'success',
+        durationMs: Date.now() - t0,
+        charsExtracted: md.length,
+        reason: `已从 CORE 开放库直接导入正文与目录 (${md.length.toLocaleString()} 字)`,
+      });
+      return makeSuccess(
+        'oa_mirror_discovery',
+        'pdf_extracted',
+        md,
+        '已从 CORE 开放获取库自动导入正文与目录',
+      );
     }
 
     return null;
@@ -1006,7 +1149,13 @@ export async function ingestPaperFullText(
   // Helper: Official bioRxiv / medRxiv CSHL public API -> direct JATS XML full text
   let triedCshlPreprintApi = false;
   const tryCshlPreprintApi = async (preprintBaseUrl: string): Promise<IngestionOutcome | null> => {
-    if (signal?.aborted || triedCshlPreprintApi) return null;
+    if (
+      signal?.aborted ||
+      triedCshlPreprintApi ||
+      !isAggregatorActive('cshl_preprints', aggregatorConfig, preferredProvider)
+    ) {
+      return null;
+    }
     triedCshlPreprintApi = true;
     const server = /medrxiv\.org/i.test(preprintBaseUrl) ? 'medrxiv' : 'biorxiv';
     const doi =
@@ -1058,6 +1207,14 @@ export async function ingestPaperFullText(
   // ============================================================================
   // Execute the analyzed strategy plan in priority order
   // ============================================================================
+  // If user explicitly picked a specific in-app OA aggregator (e.g. OpenAlex / Unpaywall / CORE /
+  // Europe PMC / ChinaXiv), run OA discovery FIRST so we fetch in-app directly without re-hitting
+  // a blocked publisher page.
+  if (preferredProvider && !options?.alternateUrl && !signal?.aborted) {
+    const preferredOutcome = await tryOaMirrorDiscovery();
+    if (preferredOutcome) return preferredOutcome;
+  }
+
   if (profile.identifiers.openReviewId && !signal?.aborted) {
     const orOutcome = await tryOpenReviewApi(profile.identifiers.openReviewId);
     if (orOutcome) return orOutcome;
@@ -1281,6 +1438,7 @@ export async function ingestPaperFullText(
   const fallbackMd = buildEnrichedFallbackMarkdown({
     paper,
     extraAbstract: enrichedAbstract,
+    oaMeta: lastOaMeta,
     paywallDetected,
     antiBotBlocked,
     summaryReason,

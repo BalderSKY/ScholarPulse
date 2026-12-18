@@ -7,6 +7,13 @@ import type {
   SourceIdentifiers,
 } from './contracts';
 import {
+  getFullTextAggregatorConfig,
+  isAggregatorActive,
+  resolveAggregatorPriority,
+  type FullTextAggregatorConfig,
+  type FullTextAggregatorId,
+} from './aggregatorConfig';
+import {
   normalizeArxivId,
   normalizeDoi,
   normalizePmcid,
@@ -410,10 +417,22 @@ export async function discoverLegalOaMirrors(
     title?: string;
     allowArxivTitleSearch?: boolean;
     signal?: AbortSignal;
+    aggregatorConfig?: FullTextAggregatorConfig;
+    preferredProvider?: FullTextAggregatorId;
   },
   transport: IngestionTransport,
 ): Promise<OaDiscoveryResult> {
-  const { identifiers, title, allowArxivTitleSearch = true, signal } = params;
+  const {
+    identifiers,
+    title,
+    allowArxivTitleSearch = true,
+    signal,
+    preferredProvider,
+  } = params;
+  const aggConfig = params.aggregatorConfig ?? getFullTextAggregatorConfig();
+  const useProvider = (id: FullTextAggregatorId) =>
+    isAggregatorActive(id, aggConfig, preferredProvider);
+
   const out: OaDiscoveryResult = {
     pmcid: identifiers.pmcid,
     pmid: identifiers.pmid,
@@ -425,10 +444,20 @@ export async function discoverLegalOaMirrors(
     matchedSources: [],
   };
 
+  // Track PDFs tagged by provider so we sort final oaPdfUrls by configured priority / preferredProvider
+  const taggedPdfs: Array<{ provider: FullTextAggregatorId; url: string }> = [];
+  const addPdf = (provider: FullTextAggregatorId, url: string) => {
+    if (!/^https:\/\//i.test(url)) return;
+    if (!taggedPdfs.some((item) => item.url === url)) {
+      taggedPdfs.push({ provider, url });
+    }
+    pushUnique(out.oaPdfUrls, url);
+  };
+
   const tasks: Array<Promise<void>> = [];
 
   // 1. NCBI PMC ID Converter (PMID / DOI -> PMCID in ~250ms)
-  if (!out.pmcid && (identifiers.pmid || identifiers.doi)) {
+  if (useProvider('europe_pmc') && !out.pmcid && (identifiers.pmid || identifiers.doi)) {
     const queryId = identifiers.pmid ?? identifiers.doi!;
     const url = `https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/?ids=${encodeURIComponent(queryId)}&format=json&tool=scholarpulse&email=${encodeURIComponent(POLITE_EMAIL)}`;
     out.sourcesQueried.push('NCBI PMC IDConv');
@@ -465,7 +494,7 @@ export async function discoverLegalOaMirrors(
   }
 
   // 2. OpenAlex Direct Work Lookup (by DOI or PMID -> OA PDF, PMCID, arXiv mirror, abstract)
-  if (identifiers.doi || identifiers.pmid) {
+  if (useProvider('openalex') && (identifiers.doi || identifiers.pmid)) {
     const workId = identifiers.doi
       ? `https://doi.org/${encodeURIComponent(identifiers.doi).replace(/%2F/gi, '/')}`
       : `pmid:${encodeURIComponent(identifiers.pmid!)}`;
@@ -532,7 +561,7 @@ export async function discoverLegalOaMirrors(
                 }
               }
               if (loc.pdf_url && /^https:\/\//i.test(loc.pdf_url)) {
-                pushUnique(out.oaPdfUrls, loc.pdf_url);
+                addPdf('openalex', loc.pdf_url);
                 matched = true;
               }
               if (loc.landing_page_url && /^https:\/\//i.test(loc.landing_page_url)) {
@@ -542,7 +571,7 @@ export async function discoverLegalOaMirrors(
 
             inspectLoc(data.best_oa_location);
             if (data.open_access?.oa_url && /\.pdf(?:[?#]|$)/i.test(data.open_access.oa_url)) {
-              pushUnique(out.oaPdfUrls, data.open_access.oa_url);
+              addPdf('openalex', data.open_access.oa_url);
               matched = true;
             }
             for (const loc of data.locations ?? []) {
@@ -558,7 +587,7 @@ export async function discoverLegalOaMirrors(
   }
 
   // 3. Semantic Scholar Graph API (DOI / PMID -> openAccessPdf + externalIds.ArXiv + PubMedCentral)
-  if (identifiers.doi || identifiers.pmid) {
+  if (useProvider('semantic_scholar') && (identifiers.doi || identifiers.pmid)) {
     const s2Key = identifiers.doi
       ? `DOI:${encodeURIComponent(identifiers.doi)}`
       : `PMID:${encodeURIComponent(identifiers.pmid!)}`;
@@ -607,7 +636,7 @@ export async function discoverLegalOaMirrors(
             const doi = normalizeDoi(data.externalIds?.DOI);
             if (doi && !out.doi) out.doi = doi;
             if (data.openAccessPdf?.url && /^https:\/\//i.test(data.openAccessPdf.url)) {
-              pushUnique(out.oaPdfUrls, data.openAccessPdf.url);
+              addPdf('semantic_scholar', data.openAccessPdf.url);
               out.isOa = true;
               matched = true;
             }
@@ -621,7 +650,7 @@ export async function discoverLegalOaMirrors(
   }
 
   // 3.5. Europe PMC Search (by DOI or PMID -> discovers bioRxiv/medRxiv JATS PMCID & OA PDFs)
-  if (!out.pmcid && (identifiers.doi || identifiers.pmid)) {
+  if (useProvider('europe_pmc') && !out.pmcid && (identifiers.doi || identifiers.pmid)) {
     const epmcQuery = identifiers.doi
       ? `DOI:"${identifiers.doi}"`
       : `EXT_ID:${identifiers.pmid!}`;
@@ -642,6 +671,25 @@ export async function discoverLegalOaMirrors(
                   title?: string;
                   abstractText?: string;
                   isOpenAccess?: string;
+                  pubYear?: string;
+                  firstPublicationDate?: string;
+                  citedByCount?: number;
+                  journalInfo?: { journal?: { title?: string } };
+                  authorList?: {
+                    author?: Array<{
+                      fullName?: string;
+                      authorAffiliationDetailsList?: {
+                        authorAffiliation?: Array<{ affiliation?: string }>;
+                      };
+                    }>;
+                  };
+                  keywordList?: { keyword?: string[] };
+                  meshHeadingList?: {
+                    meshHeading?: Array<{ descriptorName?: string }>;
+                  };
+                  grantsList?: {
+                    grant?: Array<{ agency?: string; grantId?: string }>;
+                  };
                   fullTextUrlList?: {
                     fullTextUrl?: Array<{
                       availabilityCode?: string;
@@ -659,6 +707,47 @@ export async function discoverLegalOaMirrors(
             if (hit.abstractText && !out.abstractText) {
               out.abstractText = decodeHtmlEntities(hit.abstractText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
             }
+            if (hit.journalInfo?.journal?.title && !out.journal) {
+              out.journal = hit.journalInfo.journal.title.trim();
+            }
+            if ((hit.firstPublicationDate || hit.pubYear) && !out.pubDate) {
+              out.pubDate = (hit.firstPublicationDate || hit.pubYear || '').trim();
+            }
+            if (typeof hit.citedByCount === 'number' && out.citedByCount === undefined) {
+              out.citedByCount = hit.citedByCount;
+            }
+            if (Array.isArray(hit.authorList?.author) && !out.affiliations) {
+              const affs = Array.from(
+                new Set(
+                  hit.authorList.author
+                    .flatMap((a) => a.authorAffiliationDetailsList?.authorAffiliation ?? [])
+                    .map((x) => x.affiliation?.trim())
+                    .filter((s): s is string => Boolean(s)),
+                ),
+              ).slice(0, 4);
+              if (affs.length > 0) out.affiliations = affs;
+            }
+            if (Array.isArray(hit.keywordList?.keyword) && !out.keywords) {
+              const kws = hit.keywordList.keyword
+                .map((k) => k?.trim())
+                .filter((s): s is string => Boolean(s))
+                .slice(0, 10);
+              if (kws.length > 0) out.keywords = kws;
+            }
+            if (Array.isArray(hit.meshHeadingList?.meshHeading) && !out.meshTerms) {
+              const mesh = hit.meshHeadingList.meshHeading
+                .map((m) => m.descriptorName?.trim())
+                .filter((s): s is string => Boolean(s))
+                .slice(0, 10);
+              if (mesh.length > 0) out.meshTerms = mesh;
+            }
+            if (Array.isArray(hit.grantsList?.grant) && !out.grants) {
+              const grants = hit.grantsList.grant
+                .map((g) => [g.agency?.trim(), g.grantId?.trim()].filter(Boolean).join(' · '))
+                .filter(Boolean)
+                .slice(0, 6);
+              if (grants.length > 0) out.grants = grants;
+            }
             const pmc = normalizePmcid(hit.pmcid);
             if (pmc && !out.pmcid) {
               out.pmcid = pmc;
@@ -673,7 +762,7 @@ export async function discoverLegalOaMirrors(
               if (!ft.url || !/^https:\/\//i.test(ft.url)) continue;
               if (ft.availabilityCode === 'OA' || ft.availabilityCode === 'F') {
                 if (ft.documentStyle === 'pdf' || /\.pdf(?:[?#]|$)/i.test(ft.url)) {
-                  pushUnique(out.oaPdfUrls, ft.url);
+                  addPdf('europe_pmc', ft.url);
                   out.isOa = true;
                   matched = true;
                 } else if (ft.documentStyle === 'html') {
@@ -682,6 +771,151 @@ export async function discoverLegalOaMirrors(
               }
             }
             if (matched) pushUnique(out.matchedSources, 'Europe PMC');
+          } catch {
+            // ignore malformed JSON
+          }
+        })
+        .catch(() => {}),
+    );
+  }
+
+  // 3.6. Unpaywall API (by DOI -> discovers institutional repository & journal legal OA PDFs)
+  if (useProvider('unpaywall') && identifiers.doi) {
+    const url = `https://api.unpaywall.org/v2/${encodeURIComponent(identifiers.doi)}?email=${encodeURIComponent(POLITE_EMAIL)}`;
+    out.sourcesQueried.push('Unpaywall');
+    tasks.push(
+      transport
+        .getText(url, { signal, timeoutMs: 6_000 })
+        .then((res) => {
+          if (!res.ok) return;
+          try {
+            const data = JSON.parse(res.body) as {
+              title?: string;
+              is_oa?: boolean;
+              oa_status?: string;
+              best_oa_location?: {
+                url_for_pdf?: string | null;
+                url_for_landing_page?: string | null;
+                pmh_id?: string | null;
+              } | null;
+              oa_locations?: Array<{
+                url_for_pdf?: string | null;
+                url_for_landing_page?: string | null;
+                pmh_id?: string | null;
+              }>;
+            };
+            let matched = false;
+            if (data.title && !out.title) out.title = data.title.trim();
+            if (data.is_oa) out.isOa = true;
+            if (data.oa_status && !out.oaStatus) out.oaStatus = data.oa_status;
+            const inspectUnpaywallLoc = (
+              loc?: {
+                url_for_pdf?: string | null;
+                url_for_landing_page?: string | null;
+                pmh_id?: string | null;
+              } | null,
+            ) => {
+              if (!loc) return;
+              for (const raw of [loc.url_for_pdf, loc.url_for_landing_page, loc.pmh_id]) {
+                if (!raw) continue;
+                const ax = normalizeArxivId(raw);
+                if (ax && !out.arxivId) {
+                  out.arxivId = ax;
+                  matched = true;
+                }
+                const pmc = normalizePmcid(raw);
+                if (pmc && !out.pmcid) {
+                  out.pmcid = pmc;
+                  matched = true;
+                }
+              }
+              if (loc.url_for_pdf && /^https:\/\//i.test(loc.url_for_pdf)) {
+                addPdf('unpaywall', loc.url_for_pdf);
+                out.isOa = true;
+                matched = true;
+              }
+              if (loc.url_for_landing_page && /^https:\/\//i.test(loc.url_for_landing_page)) {
+                pushUnique(out.oaLandingUrls, loc.url_for_landing_page);
+              }
+            };
+            inspectUnpaywallLoc(data.best_oa_location);
+            for (const loc of data.oa_locations ?? []) {
+              inspectUnpaywallLoc(loc);
+            }
+            if (matched) pushUnique(out.matchedSources, 'Unpaywall');
+          } catch {
+            // ignore malformed JSON
+          }
+        })
+        .catch(() => {}),
+    );
+  }
+
+  // 3.7. CORE API v3 (by DOI or title -> institutional repository OA PDFs)
+  if (useProvider('core') && (identifiers.doi || (title && title.trim().length >= 12))) {
+    const coreQuery = identifiers.doi ? `doi:"${identifiers.doi}"` : `title:"${title!.replace(/["]/g, ' ').trim().slice(0, 140)}"`;
+    const keyPart = aggConfig.coreApiKey
+      ? `&api_key=${encodeURIComponent(aggConfig.coreApiKey)}`
+      : '';
+    const url = `https://api.core.ac.uk/v3/search/works/?q=${encodeURIComponent(coreQuery)}&limit=3${keyPart}`;
+    out.sourcesQueried.push('CORE');
+    tasks.push(
+      transport
+        .getText(url, { signal, timeoutMs: 6_000 })
+        .then((res) => {
+          if (!res.ok) return;
+          try {
+            const data = JSON.parse(res.body) as {
+              results?: Array<{
+                title?: string;
+                doi?: string;
+                fullText?: string | null;
+                downloadUrl?: string | null;
+                sourceFulltextUrls?: string[] | null;
+                links?: Array<{ type?: string; url?: string }>;
+              }>;
+            };
+            const cleanRefTitle = (title ?? out.title ?? '').trim();
+            for (const hit of data.results ?? []) {
+              const doiMatch =
+                Boolean(identifiers.doi && hit.doi) &&
+                normalizeDoi(hit.doi) === normalizeDoi(identifiers.doi);
+              const titleMatch =
+                Boolean(cleanRefTitle && hit.title) &&
+                titleTokenSimilarity(cleanRefTitle, hit.title!) >= 0.78;
+              if (!doiMatch && !titleMatch) continue;
+              let matched = false;
+              if (
+                typeof hit.fullText === 'string' &&
+                hit.fullText.trim().length >= 1000 &&
+                (!out.coreFullText || hit.fullText.trim().length > out.coreFullText.length)
+              ) {
+                out.coreFullText = hit.fullText.trim();
+                out.isOa = true;
+                matched = true;
+              }
+              const candidates: string[] = [];
+              if (hit.downloadUrl) candidates.push(hit.downloadUrl);
+              for (const u of hit.sourceFulltextUrls ?? []) {
+                if (u) candidates.push(u);
+              }
+              for (const lnk of hit.links ?? []) {
+                if (lnk.url && (lnk.type === 'download' || /\.pdf(?:[?#]|$)/i.test(lnk.url))) {
+                  candidates.push(lnk.url);
+                }
+              }
+              for (const u of candidates) {
+                if (/^https:\/\//i.test(u)) {
+                  addPdf('core', u);
+                  out.isOa = true;
+                  matched = true;
+                }
+              }
+              if (matched) {
+                pushUnique(out.matchedSources, 'CORE');
+                break;
+              }
+            }
           } catch {
             // ignore malformed JSON
           }
@@ -701,12 +935,14 @@ export async function discoverLegalOaMirrors(
   const titleWordCount = isUrlTitle
     ? 0
     : cleanTitle.split(/\s+/).filter((w) => w.length >= 2).length;
+  const hasCjkTitle = /[\u2e80-\u9fff\uf900-\ufaff]/.test(cleanTitle);
 
   if (
+    useProvider('openalex') &&
     !out.arxivId &&
     !out.pmcid &&
     out.oaPdfUrls.length === 0 &&
-    titleWordCount >= 4 &&
+    (titleWordCount >= 4 || (hasCjkTitle && cleanTitle.length >= 6)) &&
     !signal?.aborted
   ) {
     const searchUrl = `https://api.openalex.org/works?search=${encodeURIComponent(cleanTitle.slice(0, 160))}&per-page=3&select=id,doi,title,ids,open_access,best_oa_location,locations,abstract_inverted_index&mailto=${encodeURIComponent(POLITE_EMAIL)}`;
@@ -755,7 +991,7 @@ export async function discoverLegalOaMirrors(
               }
             }
             if (loc.pdf_url && /^https:\/\//i.test(loc.pdf_url)) {
-              pushUnique(out.oaPdfUrls, loc.pdf_url);
+              addPdf('openalex', loc.pdf_url);
               matched = true;
             }
             if (loc.landing_page_url && /^https:\/\//i.test(loc.landing_page_url)) {
@@ -778,8 +1014,75 @@ export async function discoverLegalOaMirrors(
     }
   }
 
+  // 4.5. Europe PMC Title Search fallback (for biomedical papers missing PMCID/OA PDF)
+  if (
+    useProvider('europe_pmc') &&
+    !out.pmcid &&
+    out.oaPdfUrls.length === 0 &&
+    titleWordCount >= 4 &&
+    !signal?.aborted
+  ) {
+    const epmcTitleUrl = `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(`TITLE:"${cleanTitle.slice(0, 140)}" AND OPEN_ACCESS:y`)}&format=json&resultType=core&pageSize=3`;
+    out.sourcesQueried.push('Europe PMC 标题镜像');
+    try {
+      const res = await transport.getText(epmcTitleUrl, { signal, timeoutMs: 6_000 });
+      if (res.ok) {
+        const data = JSON.parse(res.body) as {
+          resultList?: {
+            result?: Array<{
+              pmcid?: string;
+              pmid?: string;
+              doi?: string;
+              title?: string;
+              fullTextUrlList?: {
+                fullTextUrl?: Array<{
+                  availabilityCode?: string;
+                  documentStyle?: string;
+                  url?: string;
+                }>;
+              };
+            }>;
+          };
+        };
+        for (const hit of data.resultList?.result ?? []) {
+          if (!hit.title || titleTokenSimilarity(cleanTitle, hit.title) < 0.78) continue;
+          let matched = false;
+          const pmc = normalizePmcid(hit.pmcid);
+          if (pmc && !out.pmcid) {
+            out.pmcid = pmc;
+            out.isOa = true;
+            matched = true;
+          }
+          for (const ft of hit.fullTextUrlList?.fullTextUrl ?? []) {
+            if (!ft.url || !/^https:\/\//i.test(ft.url)) continue;
+            if (ft.availabilityCode === 'OA' || ft.availabilityCode === 'F') {
+              if (ft.documentStyle === 'pdf' || /\.pdf(?:[?#]|$)/i.test(ft.url)) {
+                addPdf('europe_pmc', ft.url);
+                out.isOa = true;
+                matched = true;
+              }
+            }
+          }
+          if (matched) {
+            pushUnique(out.matchedSources, 'Europe PMC 标题镜像');
+            break;
+          }
+        }
+      }
+    } catch {
+      // ignore Europe PMC title search failure
+    }
+  }
+
   // 5. arXiv Title Lookup fallback (when still no arXiv ID & no PMCID, find legal arXiv preprint by exact title)
-  if (allowArxivTitleSearch && !out.arxivId && !out.pmcid && titleWordCount >= 4 && !signal?.aborted) {
+  if (
+    useProvider('arxiv') &&
+    allowArxivTitleSearch &&
+    !out.arxivId &&
+    !out.pmcid &&
+    titleWordCount >= 4 &&
+    !signal?.aborted
+  ) {
     const queryUrl = `https://export.arxiv.org/api/query?search_query=ti:%22${encodeURIComponent(cleanTitle.slice(0, 140))}%22&max_results=3`;
     out.sourcesQueried.push('arXiv 标题镜像');
     try {
@@ -806,6 +1109,50 @@ export async function discoverLegalOaMirrors(
     } catch {
       // ignore arXiv lookup failure
     }
+  }
+
+  // 6. ChinaXiv In-App Probe (for Chinese/biomedical papers or when explicitly preferred)
+  if (
+    useProvider('chinaxiv') &&
+    !out.pmcid &&
+    !out.arxivId &&
+    out.oaPdfUrls.length === 0 &&
+    cleanTitle.length >= 6 &&
+    (hasCjkTitle || preferredProvider === 'chinaxiv') &&
+    !signal?.aborted
+  ) {
+    const chinaxivSearchUrl = `https://chinaxiv.org/user/search.htm?searchWords=${encodeURIComponent(cleanTitle.slice(0, 80))}`;
+    out.sourcesQueried.push('ChinaXiv');
+    try {
+      const res = await transport.getText(chinaxivSearchUrl, { signal, timeoutMs: 6_000 });
+      if (res.ok && res.body) {
+        const probe = probeHtmlDocument(res.body, chinaxivSearchUrl);
+        for (const pdfUrl of [
+          probe.citationPdfUrl,
+          ...probe.alternatePdfUrls,
+          ...probe.jsonLdPdfUrls,
+        ]) {
+          if (pdfUrl && /^https:\/\//i.test(pdfUrl)) {
+            addPdf('chinaxiv', pdfUrl);
+            out.isOa = true;
+            pushUnique(out.matchedSources, 'ChinaXiv');
+          }
+        }
+      }
+    } catch {
+      // ignore ChinaXiv probe failure
+    }
+  }
+
+  // Reorder discovered OA PDFs according to configured priority / preferredProvider
+  if (taggedPdfs.length > 1) {
+    const priorityOrder = resolveAggregatorPriority(aggConfig, preferredProvider);
+    const rankOf = (provider: FullTextAggregatorId) => {
+      const idx = priorityOrder.indexOf(provider);
+      return idx >= 0 ? idx : 999;
+    };
+    taggedPdfs.sort((a, b) => rankOf(a.provider) - rankOf(b.provider));
+    out.oaPdfUrls = taggedPdfs.map((item) => item.url);
   }
 
   return out;

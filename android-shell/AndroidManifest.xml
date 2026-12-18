@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.mobileapps.hfpaperpulse"
-    android:versionCode="49"
-    android:versionName="3.7.14-debug">
+    android:versionCode="64"
+    android:versionName="3.7.29-debug">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -16,7 +16,8 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:debuggable="true"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:hardwareAccelerated="true"
         android:theme="@style/AppTheme">
 

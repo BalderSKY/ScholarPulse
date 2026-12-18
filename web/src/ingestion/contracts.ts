@@ -113,6 +113,15 @@ export interface OaDiscoveryResult {
   abstractText?: string;
   oaStatus?: string;
   isOa?: boolean;
+  /** Structured full-text body returned directly by CORE API v3 when PDF download is unavailable. */
+  coreFullText?: string;
+  journal?: string;
+  pubDate?: string;
+  affiliations?: string[];
+  keywords?: string[];
+  meshTerms?: string[];
+  grants?: string[];
+  citedByCount?: number;
   oaPdfUrls: string[];
   oaLandingUrls: string[];
   sourcesQueried: string[];

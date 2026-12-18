@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ExternalLink,
+  FileText,
   Flame,
   MessageSquare,
   Sparkles,
@@ -13,11 +14,13 @@ import type { IndexPaperSummary } from '../types/paper';
 import type { MatchedTopicBadge, ReadingQueueStatus } from '../studio/contracts';
 import { STUDY_DESIGN_META, REPO_CATEGORY_META } from '../studio';
 import { getEffectiveBreakdown, ITEM_TYPE_META, sourceShortLabel } from '../lib/ranking';
+import { resolveFullTextCapability } from '../lib/feedTags';
 import { hapticSuccess, hapticTap } from '../lib/haptics';
 import { useAppLanguage } from '../lib/i18n';
 
 interface PaperCardProps {
   paper: IndexPaperSummary;
+  enterIndex?: number;
   weightedScore?: number;
   matchedTopics?: MatchedTopicBadge[];
   translatedTitle?: string;
@@ -78,6 +81,7 @@ const RARITY_STYLES: Record<
 
 export const PaperCard = memo(function PaperCard({
   paper,
+  enterIndex,
   weightedScore,
   matchedTopics,
   translatedTitle,
@@ -143,6 +147,7 @@ export const PaperCard = memo(function PaperCard({
   const isResonant = sources.length >= 2;
   const breakdown = getEffectiveBreakdown(paper);
   const whyRecommended = breakdown.why_recommended;
+  const fullTextCap = resolveFullTextCapability(paper);
   const externalUrl =
     paper.links.primary_url ??
     paper.links.github_repo ??
@@ -217,7 +222,16 @@ export const PaperCard = memo(function PaperCard({
   };
 
   return (
-    <div className="cv-paper-card relative overflow-hidden rounded-xl">
+    <div
+      className={`cv-paper-card relative overflow-hidden rounded-xl ${
+        typeof enterIndex === 'number' && enterIndex < 8 ? 'sp-card-enter' : ''
+      }`}
+      style={
+        typeof enterIndex === 'number' && enterIndex < 8
+          ? { animationDelay: `${enterIndex * 28}ms` }
+          : undefined
+      }
+    >
       {/* Subtle directional swipe action backdrop (revealed imperatively only during horizontal swipe) */}
       <div
         ref={swipeBackdropRef}
@@ -252,12 +266,12 @@ export const PaperCard = memo(function PaperCard({
             onOpen(paper.id);
           }
         }}
-        className={`group relative overflow-hidden rounded-xl tac-panel touch-pan-y transition-colors active:scale-[0.985] cursor-pointer min-w-0 ${style.borderHover} ${
+        className={`group relative overflow-hidden rounded-xl tac-panel tac-panel-interactive touch-pan-y active:scale-[0.985] cursor-pointer min-w-0 ${style.borderHover} ${
           isRead ? 'opacity-75 hover:opacity-95' : style.glowClass
         }`}
       >
       {/* Left Rarity Energy Rail */}
-      <div className={`absolute top-0 bottom-0 left-0 w-[3px] ${style.rail}`} />
+      <div className={`absolute top-0 bottom-0 left-0 w-[3.5px] ${style.rail}`} />
 
       {/* Subtle corner bracket accent (top-right) */}
       <div className="pointer-events-none absolute top-0 right-0 h-3 w-3 border-t border-r border-[var(--border-strong)]/60 rounded-tr-xl" />
@@ -329,11 +343,6 @@ export const PaperCard = memo(function PaperCard({
                   >
                     {meta.levelLabel} · {meta.shortLabel}
                   </span>
-                  {paper.open_access && (
-                    <span className="inline-flex items-center rounded border border-emerald-500/35 bg-emerald-500/10 px-1 py-0.5 text-[9px] font-mono font-bold text-emerald-300">
-                      OA
-                    </span>
-                  )}
                   {paper.clinical_card.sample_size && (
                     <span className="inline-flex items-center rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[9.5px] font-mono font-semibold text-[var(--text-secondary)]">
                       {paper.clinical_card.sample_size}
@@ -372,6 +381,41 @@ export const PaperCard = memo(function PaperCard({
                 </>
               );
             })()}
+
+            {fullTextCap.available ? (
+              <span
+                data-testid="paper-fulltext-badge"
+                className="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[9.5px] font-mono font-bold"
+                style={{
+                  backgroundColor: 'var(--tone-good-bg)',
+                  color: 'var(--tone-good-text)',
+                  borderColor: 'var(--tone-good-border)',
+                }}
+                title={t(
+                  `可在 App 内免跳转直接抓取正文阅读（${fullTextCap.channel}）`,
+                  `In-app full-text reading without leaving the app (${fullTextCap.channel})`,
+                )}
+              >
+                <FileText className="w-2.5 h-2.5 shrink-0" />
+                <span>{t('可抓全文', 'In-App Full')}</span>
+              </span>
+            ) : (
+              <span
+                data-testid="paper-mirror-fallback-badge"
+                className="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[9.5px] font-mono font-semibold"
+                style={{
+                  backgroundColor: 'var(--tone-warn-bg)',
+                  color: 'var(--tone-warn-text)',
+                  borderColor: 'var(--tone-warn-border)',
+                }}
+                title={t(
+                  '原站仅摘要/受限，点开后由 App 内聚合引擎自动尝试拉取开源全文',
+                  'Abstract-only source — opens in-app OA aggregation & mirror fallback',
+                )}
+              >
+                <span>{t('聚合查全文', 'OA Lookup')}</span>
+              </span>
+            )}
 
             {matchedTopics && matchedTopics.length > 0 && (
               <span
@@ -447,11 +491,11 @@ export const PaperCard = memo(function PaperCard({
           {!isEn && showTranslatedTitle ? (translatedTitle || paper.title_zh) : paper.title_en}
         </h2>
 
-        {/* Secondary English subtitle (shown in Chinese UI when displaying a distinct Chinese title) */}
+        {/* Secondary English subtitle (equal high contrast alongside Chinese title) */}
         {!isEn &&
           showTranslatedTitle &&
           (translatedTitle || paper.title_zh).trim() !== paper.title_en.trim() && (
-          <p className="mt-1 text-[13.5px] leading-snug text-[var(--reader-orig-text)] line-clamp-2 break-words">
+          <p className="mt-1 text-[14.5px] font-semibold leading-snug text-[var(--reader-orig-text)] line-clamp-2 break-words">
             {paper.title_en}
           </p>
         )}
@@ -476,7 +520,7 @@ export const PaperCard = memo(function PaperCard({
           <div
             data-testid="paper-score-breakdown"
             onClick={(e) => e.stopPropagation()}
-            className="mt-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg)]/85 p-2.5 space-y-2"
+            className="sp-panel-expand mt-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg)]/85 p-2.5 space-y-2"
           >
             <div className="flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)]">
               <span className="text-[var(--accent-text)] font-bold">
@@ -496,7 +540,7 @@ export const PaperCard = memo(function PaperCard({
                 { label: t('主题匹配', 'Topic Match'), val: breakdown.topic_match, color: 'bg-cyan-400' },
                 { label: t('时效衰减', 'Freshness'), val: breakdown.freshness, color: 'bg-emerald-400' },
                 { label: t('权威开源', 'Authority'), val: breakdown.authority, color: 'bg-purple-400' },
-              ].map((bar) => (
+              ].map((bar, barIdx) => (
                 <div key={bar.label} className="space-y-0.5">
                   <div className="flex items-center justify-between text-[10px] font-mono">
                     <span className="text-[var(--text-secondary)]">{bar.label}</span>
@@ -504,8 +548,11 @@ export const PaperCard = memo(function PaperCard({
                   </div>
                   <div className="h-1 w-full rounded-full bg-[var(--surface-muted)] overflow-hidden">
                     <div
-                      className={`h-full ${bar.color}`}
-                      style={{ width: `${Math.min(100, Math.round(bar.val * 10))}%` }}
+                      className={`h-full sp-bar-grow rounded-full ${bar.color}`}
+                      style={{
+                        width: `${Math.min(100, Math.round(bar.val * 10))}%`,
+                        animationDelay: `${barIdx * 45}ms`,
+                      }}
                     />
                   </div>
                 </div>
@@ -580,7 +627,7 @@ export const PaperCard = memo(function PaperCard({
                 key={tag}
                 type="button"
                 onClick={(e) => handleTagClick(e, tag)}
-                className="shrink-0 rounded border border-[var(--border)] bg-[var(--surface-muted)]/80 px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors"
+                className="shrink-0 rounded border border-[var(--border)] bg-[var(--surface-muted)]/80 px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] sp-press"
               >
                 #{tag}
               </button>

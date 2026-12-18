@@ -26,14 +26,15 @@ export interface ClinicalStudyCardPanelProps {
   meshTerms?: string[];
   upgradingOa?: boolean;
   onUpgradeOaFullText?: () => void;
+  defaultExpanded?: boolean;
 }
 
 const TONE_BADGE: Record<string, string> = {
-  emerald: 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300',
-  cyan: 'border-cyan-500/45 bg-cyan-500/15 text-cyan-300',
-  amber: 'border-amber-500/45 bg-amber-500/15 text-amber-300',
-  violet: 'border-violet-500/45 bg-violet-500/15 text-violet-300',
-  rose: 'border-rose-500/45 bg-rose-500/15 text-rose-300',
+  emerald: 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+  cyan: 'border-cyan-500/45 bg-cyan-500/12 text-cyan-700 dark:text-cyan-300',
+  amber: 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-amber-300',
+  violet: 'border-violet-500/45 bg-violet-500/12 text-violet-700 dark:text-violet-300',
+  rose: 'border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-300',
   slate: 'border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--text-secondary)]',
 };
 
@@ -46,8 +47,9 @@ export function ClinicalStudyCardPanel({
   meshTerms,
   upgradingOa = false,
   onUpgradeOaFullText,
+  defaultExpanded = false,
 }: ClinicalStudyCardPanelProps) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const meta = STUDY_DESIGN_META[card.study_design];
   const isBasic = card.card_variant === 'basic_science';
   const isPreprint = card.study_design === 'preprint';
@@ -74,13 +76,13 @@ export function ClinicalStudyCardPanel({
   return (
     <section
       data-testid="clinical-study-card"
-      className="rounded-2xl border border-emerald-500/35 bg-[var(--surface)] overflow-hidden shadow-sm"
+      className="w-full rounded-none sm:rounded-2xl border-t border-b border-x-0 sm:border-x border-emerald-500/35 bg-[var(--surface)] overflow-hidden shadow-sm"
     >
       <button
         type="button"
         data-testid="clinical-study-card-toggle"
         onClick={() => setExpanded((v) => !v)}
-        className="w-full px-3.5 py-2.5 bg-[var(--surface-muted)]/70 border-b border-[var(--border)] flex items-center justify-between gap-2 text-left"
+        className="w-full px-3 py-2.5 sm:px-4 bg-[var(--surface-muted)]/70 border-b border-[var(--border)] flex items-center justify-between gap-2 text-left"
       >
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           {isBasic ? (
@@ -116,9 +118,9 @@ export function ClinicalStudyCardPanel({
       </button>
 
       {expanded && (
-        <div className="p-3.5 space-y-3">
+        <div className="px-2 py-2.5 sm:p-4 space-y-2.5">
           {/* Meta row: Journal + OA Status + Preprint safety notice */}
-          <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+          <div className="px-1 sm:px-0 flex items-center gap-1.5 flex-wrap text-[11px]">
             {journal && (
               <span className="rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 font-semibold text-[var(--text)]">
                 {journal}
@@ -127,8 +129,8 @@ export function ClinicalStudyCardPanel({
             <span
               className={`rounded-md border px-2 py-0.5 font-mono font-semibold ${
                 openAccess
-                  ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
-                  : 'border-amber-500/40 bg-amber-500/12 text-amber-300'
+                  ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                  : 'border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300'
               }`}
             >
               {openAccess ? 'OA 开放获取' : '仅开放摘要（版权保护）'}
@@ -152,7 +154,7 @@ export function ClinicalStudyCardPanel({
           </div>
 
           {isPreprint && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-[11.5px] text-amber-200 leading-snug">
+            <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-[11.5px] text-amber-800 dark:text-amber-200 leading-snug">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
               <span>该文献为未经过同行评议的预印本，请勿直接作为临床诊疗依据。</span>
             </div>
@@ -164,7 +166,7 @@ export function ClinicalStudyCardPanel({
               data-testid="clinical-primary-endpoint"
               className="rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-3 py-2 space-y-1"
             >
-              <div className="flex items-center gap-1.5 text-[10.5px] font-mono font-bold uppercase tracking-wider text-emerald-400">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                 <Activity className="w-3.5 h-3.5 shrink-0" />
                 <span>主要终点 / 关键效应量</span>
               </div>
@@ -196,7 +198,7 @@ export function ClinicalStudyCardPanel({
           </div>
 
           {/* Identifiers & MeSH Terms */}
-          <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-[var(--border)] text-[11px]">
+          <div className="px-1 sm:px-0 flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-[var(--border)] text-[11px]">
             <div className="flex items-center gap-1.5 flex-wrap">
               {identifiers?.pmid && (
                 <a
@@ -214,7 +216,7 @@ export function ClinicalStudyCardPanel({
                   href={`https://europepmc.org/article/PMC/${identifiers.pmcid}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-300 hover:border-emerald-400"
+                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-700 dark:text-emerald-300 hover:border-emerald-400"
                 >
                   <span>{identifiers.pmcid}</span>
                   <ExternalLink className="w-2.5 h-2.5" />

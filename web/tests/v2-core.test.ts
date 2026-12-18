@@ -18,12 +18,18 @@ import {
   streamChatCompletion,
 } from '../src/lib/llmClient.ts';
 import {
+  collectSectionPriorityHashes,
+  collectTocHeadingHashes,
+  findActiveHeadingId,
   formatReadableZhText,
   isValidTranslationText,
+  mergePriorityTranslationQueue,
+  parseGoogleBatchTranslateResponse,
   parseMarkdownBlocks,
   postProcessAcademicZh,
   protectInlineTokens,
   protectInlineTokensXml,
+  resetFreeNmtCooldowns,
   restoreInlineTokens,
   restoreInlineTokensXml,
   sanitizeTranslatedText,
@@ -43,6 +49,21 @@ import {
   normalizeAppLanguage,
   pickLocalized,
 } from '../src/lib/i18n.ts';
+import { proxyPostText, proxyPushHttpRequest } from '../src/lib/nativeBridge.ts';
+import {
+  buildOrganizedFeedTags,
+  normalizeFeedTagKey,
+  paperMatchesSelectedTag,
+  resolveFullTextCapability,
+} from '../src/lib/feedTags.ts';
+import { buildLegalOaMirrorSites } from '../src/ingestion/oaMirrors.ts';
+import { discoverLegalOaMirrors } from '../src/ingestion/oaDiscovery.ts';
+import {
+  createDefaultAggregatorConfig,
+  isAggregatorActive,
+  resolveAggregatorPriority,
+} from '../src/ingestion/aggregatorConfig.ts';
+import { formatStructuredTextToNativeMarkdown } from '../src/ingestion/ingestionEngine.ts';
 import { getInitialTheme } from '../src/lib/theme.ts';
 import {
   extractCitationPdfUrl,
@@ -1445,4 +1466,457 @@ test('i18n defaults to Chinese and cleanly localizes built-in workspaces & label
   assert.equal(localizeWorkspaceName('github-radar', 'GitHub 开源雷达', 'en'), 'GitHub OSS Radar');
   assert.equal(localizeWorkspaceName('custom-1', '我的自定义空间', 'en'), '我的自定义空间');
   assert.equal(localizeResearcherRankTitle(1, '见习侦察员', 'en'), 'Field Scout');
+});
+
+test('nativeBridge prefers non-blocking startAsyncHttpProxy over legacy sync proxyPost and honors AbortSignal', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  let syncCalled = false;
+  let cancelledId = '';
+  const asyncCalls: Array<{ reqId: string; kind: string; url: string }> = [];
+
+  const mockWindow = {
+    PaperPulseNative: {
+      proxyPost() {
+        syncCalled = true;
+        throw new Error('sync proxyPost must not block JS main thread when startAsyncHttpProxy exists');
+      },
+      proxyPushRequest() {
+        syncCalled = true;
+        throw new Error('sync proxyPushRequest must not block JS main thread when startAsyncHttpProxy exists');
+      },
+      startAsyncHttpProxy(reqId: string, kind: 'post' | 'push', _m: string, url: string) {
+        asyncCalls.push({ reqId, kind, url });
+        if (url.includes('abort-test')) return;
+        queueMicrotask(() => {
+          (mockWindow as { __paperPulseHttpProxyEvent?: (id: string, payload: string) => void })
+            .__paperPulseHttpProxyEvent?.(
+              reqId,
+              JSON.stringify({ status: 200, body: JSON.stringify({ translations: [{ text: '异步成功' }] }) }),
+            );
+        });
+      },
+      cancelAsyncHttpProxy(reqId: string) {
+        cancelledId = reqId;
+      },
+    },
+  };
+
+  (globalThis as { window?: unknown }).window = mockWindow;
+  try {
+    const postRes = await proxyPostText({
+      url: 'https://api-free.deepl.com/v2/translate',
+      contentType: 'application/json',
+      authHeader: 'DeepL-Auth-Key demo',
+      body: '{"text":["hello"]}',
+    });
+    assert.equal(syncCalled, false);
+    assert.equal(postRes.ok, true);
+    assert.equal(postRes.status, 200);
+    assert.match(postRes.body, /异步成功/);
+    assert.equal(asyncCalls[0]?.kind, 'post');
+
+    const pushRes = await proxyPushHttpRequest({
+      method: 'POST',
+      url: 'https://ntfy.sh/scholarpulse-demo',
+      body: 'hello',
+    });
+    assert.equal(pushRes.ok, true);
+    assert.equal(asyncCalls[1]?.kind, 'push');
+
+    const ac = new AbortController();
+    const pending = proxyPostText({
+      url: 'https://api-free.deepl.com/v2/translate?abort-test=1',
+      contentType: 'application/json',
+      body: '{}',
+      signal: ac.signal,
+    });
+    ac.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    assert.ok(cancelledId.startsWith('hp_'));
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('feedTags deduplicates case/hyphen variants, prioritizes boosted tags, and matches accurately', () => {
+  const mkPaper = (id: string, tags: string[]) =>
+    ({
+      id,
+      date: '2026-12-18',
+      title_en: id,
+      title_zh: id,
+      one_liner_zh: '',
+      authors: [],
+      tags,
+      metrics: { upvotes: 10, relevance_score: 8, github_stars: 0 },
+      links: {},
+    }) as Parameters<typeof buildOrganizedFeedTags>[0][number];
+
+  const items = [
+    mkPaper('p1', ['coding-agent', 'LLM']),
+    mkPaper('p2', ['Coding Agent', 'RAG']),
+    mkPaper('p3', ['Coding Agent', 'llm', 'Context Management']),
+  ];
+  assert.equal(normalizeFeedTagKey('#Coding-Agent'), 'coding agent');
+
+  const tags = buildOrganizedFeedTags(items, { boostKeywords: ['rag'], limit: 10 });
+  assert.equal(tags[0]?.label, 'RAG');
+  assert.equal(tags[0]?.pinned, true);
+  assert.equal(tags[0]?.count, 1);
+
+  const codingTag = tags.find((t) => t.key === 'coding agent');
+  assert.equal(codingTag?.label, 'Coding Agent');
+  assert.equal(codingTag?.count, 3);
+
+  const llmTag = tags.find((t) => t.key === 'llm');
+  assert.equal(llmTag?.count, 2);
+
+  assert.equal(paperMatchesSelectedTag(items[0], 'Coding Agent'), true);
+  assert.equal(paperMatchesSelectedTag(items[1], 'coding-agent'), true);
+  assert.equal(paperMatchesSelectedTag(items[1], 'LLM'), false);
+  assert.equal(paperMatchesSelectedTag(items[1], '全部'), true);
+
+  // Full-text extraction capability badge classifier
+  assert.equal(resolveFullTextCapability({ ...mkPaper('2512.01234', []) }).available, true);
+  assert.equal(resolveFullTextCapability({ ...mkPaper('pmid-1', []), identifiers: { pmcid: 'PMC123456' } }).available, true);
+  assert.equal(resolveFullTextCapability({ ...mkPaper('pmid-2', []), open_access: true }).available, true);
+  assert.equal(resolveFullTextCapability({ ...mkPaper('gh-1', []), item_type: 'repo' }).available, true);
+  assert.equal(
+    resolveFullTextCapability({
+      ...mkPaper('pmid-paywalled', []),
+      open_access: false,
+      links: { primary_url: 'https://www.nejm.org/doi/full/10.1056/NEJMoa000000' },
+    }).available,
+    false,
+  );
+});
+
+test('buildLegalOaMirrorSites emits verified HTTPS international & Chinese medical OA mirror links', () => {
+  const medPaper = {
+    id: 'pmid-39990001',
+    date: '2026-12-18',
+    discipline: 'medicine' as const,
+    title_en: 'Randomized Trial of Targeted Immunotherapy in Advanced Lung Cancer',
+    title_zh: '晚期肺癌靶向免疫治疗随机对照试验',
+    one_liner_zh: '',
+    authors: ['Zhang W'],
+    tags: ['Oncology'],
+    identifiers: { doi: '10.1056/NEJMoa2500001', pmid: '39990001' },
+    open_access: false,
+    content_source: 'pubmed_abstract' as const,
+    metrics: { upvotes: 0, relevance_score: 9, github_stars: 0 },
+    links: { primary_url: 'https://pubmed.ncbi.nlm.nih.gov/39990001/' },
+  } as Parameters<typeof buildLegalOaMirrorSites>[0];
+
+  const bundle = buildLegalOaMirrorSites(medPaper);
+  assert.equal(bundle.queryKind, 'doi');
+  assert.equal(bundle.queryText, '10.1056/NEJMoa2500001');
+  assert.equal(bundle.prioritizeChineseMedical, true);
+
+  const intlIds = bundle.international.map((s) => s.id);
+  for (const required of ['europe-pmc', 'openalex', 'core', 'unpaywall', 'medrxiv']) {
+    assert.ok(intlIds.includes(required), `Missing international OA mirror: ${required}`);
+  }
+  const cnIds = bundle.domestic.map((s) => s.id);
+  for (const required of ['pubscholar', 'chinaxiv', 'nsfc-or', 'sinomed']) {
+    assert.ok(cnIds.includes(required), `Missing Chinese medical OA mirror: ${required}`);
+  }
+
+  for (const site of [...bundle.international, ...bundle.domestic]) {
+    assert.match(site.url, /^https:\/\//i, `Non-HTTPS mirror URL: ${site.url}`);
+  }
+  assert.equal(
+    bundle.international.find((s) => s.id === 'europe-pmc')?.url,
+    'https://europepmc.org/article/MED/39990001',
+  );
+  assert.equal(
+    bundle.international.find((s) => s.id === 'openalex')?.url,
+    'https://openalex.org/works/https://doi.org/10.1056/NEJMoa2500001',
+  );
+  assert.equal(
+    bundle.domestic.find((s) => s.id === 'nsfc-or')?.url,
+    'https://ir.nsfc.gov.cn/',
+  );
+});
+
+test('discoverLegalOaMirrors queries Unpaywall API by DOI and collects legal OA PDF URL', async () => {
+  const seenUrls: string[] = [];
+  const oa = await discoverLegalOaMirrors(
+    {
+      identifiers: { doi: '10.1056/NEJMoa2500001' },
+      title: 'Targeted Immunotherapy Trial',
+      allowArxivTitleSearch: false,
+    },
+    {
+      async getText(url) {
+        seenUrls.push(url);
+        if (url.startsWith('https://api.unpaywall.org/v2/')) {
+          return {
+            ok: true,
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              is_oa: true,
+              oa_status: 'green',
+              best_oa_location: {
+                url_for_pdf: 'https://repository.example.edu/papers/trial-oa.pdf',
+                url_for_landing_page: 'https://repository.example.edu/papers/trial',
+              },
+            }),
+          };
+        }
+        return { ok: false, status: 404, contentType: 'text/plain', body: '' };
+      },
+      async getBinary() {
+        return null;
+      },
+      extractHtmlMarkdown() {
+        return '';
+      },
+    },
+  );
+  assert.ok(seenUrls.some((u) => u.startsWith('https://api.unpaywall.org/v2/')));
+  assert.ok(oa.sourcesQueried.includes('Unpaywall'));
+  assert.ok(oa.matchedSources.includes('Unpaywall'));
+  assert.ok(oa.oaPdfUrls.includes('https://repository.example.edu/papers/trial-oa.pdf'));
+});
+
+test('aggregatorConfig defaults to auto_best and discoverLegalOaMirrors respects custom toggles, CORE v3, and preferredProvider ordering', async () => {
+  const def = createDefaultAggregatorConfig();
+  assert.equal(def.mode, 'auto_best');
+  assert.equal(isAggregatorActive('core', def), true);
+  assert.equal(isAggregatorActive('unpaywall', def), true);
+
+  const customCfg = {
+    ...def,
+    mode: 'custom' as const,
+    enabled: { ...def.enabled, openalex: false, semantic_scholar: false },
+    priorityOrder: ['core', 'unpaywall', ...def.priorityOrder.filter((x) => x !== 'core' && x !== 'unpaywall')],
+  };
+  assert.equal(isAggregatorActive('openalex', customCfg), false);
+  assert.equal(resolveAggregatorPriority(customCfg)[0], 'core');
+  assert.equal(resolveAggregatorPriority(customCfg, 'unpaywall')[0], 'unpaywall');
+
+  const seenUrls: string[] = [];
+  const oa = await discoverLegalOaMirrors(
+    {
+      identifiers: { doi: '10.1000/core-test' },
+      title: 'Clinical Evaluation of Multimodal Diagnostic Models',
+      allowArxivTitleSearch: false,
+      aggregatorConfig: customCfg,
+      preferredProvider: 'unpaywall',
+    },
+    {
+      async getText(url) {
+        seenUrls.push(url);
+        if (url.startsWith('https://api.core.ac.uk/v3/search/works/')) {
+          return {
+            ok: true,
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              results: [
+                {
+                  doi: '10.1000/core-test',
+                  title: 'Clinical Evaluation of Multimodal Diagnostic Models',
+                  downloadUrl: 'https://core.ac.uk/download/pdf/999999.pdf',
+                },
+              ],
+            }),
+          };
+        }
+        if (url.startsWith('https://api.unpaywall.org/v2/')) {
+          return {
+            ok: true,
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              is_oa: true,
+              best_oa_location: {
+                url_for_pdf: 'https://univ.example.edu/unpaywall-first.pdf',
+              },
+            }),
+          };
+        }
+        return { ok: false, status: 404, contentType: 'text/plain', body: '' };
+      },
+      async getBinary() {
+        return null;
+      },
+      extractHtmlMarkdown() {
+        return '';
+      },
+    },
+  );
+
+  // OpenAlex was disabled in custom mode so it must NOT be queried
+  assert.equal(seenUrls.some((u) => u.includes('api.openalex.org')), false);
+  assert.ok(oa.matchedSources.includes('CORE'));
+  assert.ok(oa.matchedSources.includes('Unpaywall'));
+  // preferredProvider='unpaywall' puts Unpaywall's PDF first ahead of CORE's PDF
+  assert.equal(oa.oaPdfUrls[0], 'https://univ.example.edu/unpaywall-first.pdf');
+  assert.ok(oa.oaPdfUrls.includes('https://core.ac.uk/download/pdf/999999.pdf'));
+});
+
+test('translateBlocksWithFreeNmt batches multiple blocks into 1 single dict-chrome-ex POST and fails over cleanly on 429', async () => {
+  resetFreeNmtCooldowns();
+  assert.deepEqual(parseGoogleBatchTranslateResponse('["一","二"]', 2), ['一', '二']);
+  assert.deepEqual(parseGoogleBatchTranslateResponse('[["一","en"],["二","en"]]', 2), ['一', '二']);
+  assert.deepEqual(parseGoogleBatchTranslateResponse('"单条"', 1), ['单条']);
+  assert.equal(parseGoogleBatchTranslateResponse('["一"]', 2), null);
+
+  const blocks = parseMarkdownBlocks(
+    '## 1. Introduction\n\nWe optimize $x + y$ with `AdamW`.\n\nExperiments show strong gains.',
+  ).filter((b) => b.translatable);
+  assert.equal(blocks.length, 3);
+
+  const calledUrls: string[] = [];
+  const fakeFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    calledUrls.push(url);
+    // Simulate clients5 returning 429 -> must fail over to translate.googleapis.com/translate_a/t in 1 single batch request!
+    if (url.includes('clients5.google.com')) {
+      return new Response('<html>Sorry</html>', { status: 429 });
+    }
+    if (url.includes('translate.googleapis.com/translate_a/t')) {
+      return new Response(
+        JSON.stringify([
+          '1. 引言',
+          '我们使用 [[CODE_0]] 优化 [[MATH_1]]。',
+          '实验显示出显著提升。',
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('unexpected', { status: 500 });
+  };
+
+  const res = await translateBlocksWithFreeNmt({ blocks, fetchImpl: fakeFetch });
+  assert.equal(res.provider, 'google');
+  // 1 failed clients5 call + 1 succeeded google_batch call for ALL 3 blocks (NOT 3 separate calls!)
+  assert.equal(calledUrls.length, 2);
+  assert.equal(res.translations[blocks[0].hash], '## 1. 引言');
+  assert.equal(res.translations[blocks[1].hash], '我们使用 `AdamW` 优化 $x + y$。');
+  assert.equal(res.translations[blocks[2].hash], '实验显示出显著提升。');
+
+  // Second call MUST skip cooled-down clients5 and hit google_batch directly in 1 single request!
+  calledUrls.length = 0;
+  const res2 = await translateBlocksWithFreeNmt({ blocks, fetchImpl: fakeFetch });
+  assert.equal(calledUrls.length, 1);
+  assert.ok(calledUrls[0].includes('translate.googleapis.com/translate_a/t'));
+  assert.equal(Object.keys(res2.translations).length, 3);
+  resetFreeNmtCooldowns();
+});
+
+test('formatStructuredTextToNativeMarkdown promotes academic section headers for native TOC', () => {
+  const md = formatStructuredTextToNativeMarkdown(
+    'RHPN2 Facilitates Viral Factory Expansion',
+    'Abstract\n\nWe identify RHPN2 as a key regulator.\n\n1. Introduction\n\nViral factories rely on actin remodeling.\n\n2.1 Experimental Setup\n\nCells were imaged at 48 hours.\n\nDiscussion\n\nThese findings clarify host-pathogen dynamics.',
+  );
+  const toc = extractTocHeadings(md);
+  assert.ok(toc.some((h) => h.text === 'Abstract' && h.level === 2));
+  assert.ok(toc.some((h) => h.text === '1. Introduction' && h.level === 2));
+  assert.ok(toc.some((h) => h.text === '2.1 Experimental Setup' && h.level === 3));
+  assert.ok(toc.some((h) => h.text === 'Discussion' && h.level === 2));
+});
+
+test('TOC priority translation scheduler preempts queue on section jump and tracks active heading accurately', () => {
+  const md = [
+    '# Sample Clinical Study',
+    '',
+    '  ## 1. Introduction',
+    '',
+    'Intro paragraph alpha explaining the study context.',
+    '',
+    '## 2. Methods',
+    '',
+    'Methods paragraph beta describing cohort randomization.',
+    '',
+    '### 2.1 Statistical Plan',
+    '',
+    'Statistical paragraph gamma covering Cox regression.',
+    '',
+    '## 3. Discussion',
+    '',
+    'Discussion paragraph delta summarizing clinical impact.',
+  ].join('\n');
+
+  const blocks = parseMarkdownBlocks(md);
+  const toc = extractTocHeadings(md);
+  // Indented heading "## 1. Introduction" must match between extractTocHeadings and parseMarkdownBlocks!
+  assert.equal(toc.length, 4);
+  for (const h of toc) {
+    assert.ok(
+      blocks.some((b) => b.headingId === h.id),
+      `Missing matching headingId ${h.id} in parseMarkdownBlocks`,
+    );
+  }
+
+  const tocHashes = collectTocHeadingHashes(blocks);
+  assert.equal(tocHashes.length, 4);
+
+  const section3Hashes = collectSectionPriorityHashes(blocks, toc[3].id, 8);
+  assert.equal(section3Hashes.length, 2); // heading + Discussion paragraph
+
+  const validHashes = new Set(blocks.filter((b) => b.translatable).map((b) => b.hash));
+  const initialPrefetch = blocks.filter((b) => b.translatable).map((b) => b.hash);
+  const step1 = mergePriorityTranslationQueue(
+    { urgent: [], prefetch: [] },
+    initialPrefetch,
+    'prefetch',
+    {},
+    validHashes,
+    new Set(),
+  );
+  assert.equal(step1.addedPrefetch, true);
+  assert.equal(step1.queues.prefetch.length, validHashes.size);
+
+  // Jumping to section 3 MUST hoist its heading + body to the VERY front of urgent and strip them from prefetch!
+  const step2 = mergePriorityTranslationQueue(
+    step1.queues,
+    section3Hashes,
+    'urgent',
+    {},
+    validHashes,
+    new Set(),
+  );
+  assert.equal(step2.addedUrgent, true);
+  assert.deepEqual(step2.queues.urgent, section3Hashes);
+  assert.equal(step2.queues.prefetch.includes(section3Hashes[0]), false);
+  assert.equal(step2.queues.prefetch.includes(section3Hashes[1]), false);
+
+  // Active heading resolution based on viewport tops
+  assert.equal(
+    findActiveHeadingId([
+      { id: '1-introduction', top: -640 },
+      { id: '2-methods', top: -120 },
+      { id: '21-statistical-plan', top: 72 },
+      { id: '3-discussion', top: 520 },
+    ], 110),
+    '21-statistical-plan',
+  );
+  assert.equal(
+    findActiveHeadingId([
+      { id: '1-introduction', top: 300 },
+      { id: '2-methods', top: 900 },
+    ], 110),
+    '1-introduction',
+  );
+  // Short tail section near bottom of page must highlight as active when scrolled to bottom
+  assert.equal(
+    findActiveHeadingId(
+      [
+        { id: '1-introduction', top: -1400 },
+        { id: '2-methods', top: -400 },
+        { id: '3-discussion', top: 580 },
+      ],
+      110,
+      { isAtPageBottom: true, viewportHeight: 844 },
+    ),
+    '3-discussion',
+  );
 });

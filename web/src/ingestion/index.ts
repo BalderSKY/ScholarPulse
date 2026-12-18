@@ -30,8 +30,36 @@ export {
 } from './oaDiscovery';
 
 export {
+  buildLegalOaMirrorSites,
+  type LegalOaMirrorBundle,
+  type OaMirrorRegion,
+  type OaMirrorSiteLink,
+} from './oaMirrors';
+
+export {
+  createDefaultAggregatorConfig,
+  DEFAULT_AGGREGATOR_ORDER,
+  FULLTEXT_AGGREGATOR_CATALOG,
+  getAggregatorDescriptor,
+  getFullTextAggregatorConfig,
+  IN_APP_CAPABLE_AGGREGATORS,
+  isAggregatorActive,
+  normalizeAggregatorConfig,
+  resetFullTextAggregatorConfig,
+  resolveAggregatorPriority,
+  saveFullTextAggregatorConfig,
+  subscribeAggregatorConfigChanges,
+  type AggregatorCapabilityKind,
+  type AggregatorSelectionMode,
+  type FullTextAggregatorConfig,
+  type FullTextAggregatorDescriptor,
+  type FullTextAggregatorId,
+} from './aggregatorConfig';
+
+export {
   clearIngestionReports,
   createDefaultIngestionTransport,
+  formatStructuredTextToNativeMarkdown,
   getLastIngestionReport,
   importLocalFileBytes,
   importSourceFromInput,

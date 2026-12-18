@@ -207,7 +207,7 @@ export function AgentCommandDrawer({
       {/* Backdrop */}
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+        className="sp-backdrop-in fixed inset-0 bg-black/55 backdrop-blur-[2px]"
         aria-hidden="true"
       />
 
@@ -216,7 +216,7 @@ export function AgentCommandDrawer({
         data-testid="agent-command-drawer"
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
-        className="relative z-10 flex h-full w-[82vw] max-w-[320px] flex-col border-r border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] shadow-2xl"
+        className="sp-drawer-left relative z-10 flex h-full w-[82vw] max-w-[320px] flex-col border-r border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
@@ -268,8 +268,8 @@ export function AgentCommandDrawer({
                   {(
                     [
                       ['ai-cs', 'AI / CS'],
-                      ['medicine', t('生物医学', 'Biomed')],
                       ['github-radar', 'GitHub'],
+                      ['medicine', t('生物医学', 'Biomed')],
                     ] as const
                   ).map(([id, label]) => (
                     <button

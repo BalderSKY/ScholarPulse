@@ -1,6 +1,6 @@
 {
   "name": "scholarpulse",
-  "version": "3.7.14",
+  "version": "3.7.29",
   "private": true,
   "license": "MIT",
   "description": "Local-first multi-discipline research intelligence reader, bilingual full-text paper studio, prerequisite knowledge tree, and AI Agent workspace (PWA + Android APK).",
@@ -11,6 +11,7 @@
     "build": "pnpm --dir web build",
     "test": "python3 schema/validate.py && uv run --project pipeline pytest pipeline/tests && node --import ./web/tests/ts-resolve-hook.mjs --test web/tests/*.test.ts",
     "test:e2e": "pnpm --dir web test:e2e",
-    "build:apk": "bash android-shell/build-and-install.sh --no-install"
+    "build:apk": "bash android-shell/build-and-install.sh --no-install",
+    "build:apk:release": "bash android-shell/build-and-install.sh --release --no-install"
   }
 }

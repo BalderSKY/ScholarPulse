@@ -18,12 +18,14 @@ import { MediaEmbedCard } from './MediaEmbedCard';
 
 interface MarkdownRendererProps {
   markdown: string;
+  /** Optional pre-parsed blocks from ReaderPage to avoid double-parsing large papers. */
+  blocks?: readonly MarkdownBlock[];
   fontSize: ReaderFontSize;
   githubRepo?: string | null;
   bilingualMode?: BilingualMode;
   translations?: Record<string, string>;
   translatingHashes?: ReadonlySet<string>;
-  onBlocksVisible?: (hashes: string[]) => void;
+  onBlocksVisible?: (hashes: string[], priority?: 'viewport' | 'prefetch') => void;
   onQuickQuote?: (payload: { quote: string; quoteZh?: string; blockHash: string }) => void;
 }
 
@@ -134,17 +136,17 @@ function createMarkdownComponents(
   const secondaryHeadingStyle = isZhHero && !stableHeadingId;
 
   const bodyTextClass = isBilingualOrig
-    ? 'text-[0.98em] leading-[1.72] text-[var(--reader-orig-text)]'
-    : 'text-[var(--zh-text)] leading-[1.88] tracking-[0.015em]';
+    ? 'text-[1.02em] leading-[1.82] text-[var(--reader-orig-text)]'
+    : 'text-[1.02em] text-[var(--zh-text)] leading-[1.84] tracking-[0.012em]';
 
   const paragraphClass = isZhHero
     ? `my-2.5 first:mt-0 last:mb-0 ${bodyTextClass}`
     : isBilingualOrig
-      ? `my-1.5 first:mt-0 last:mb-0 ${bodyTextClass}`
+      ? `my-2.5 first:mt-0 last:mb-0 ${bodyTextClass}`
       : `my-3.5 ${bodyTextClass}`;
 
   const listSpacingClass = isBilingualOrig
-    ? 'my-1.5 first:mt-0 last:mb-0 pl-4 space-y-1'
+    ? 'my-2 first:mt-0 last:mb-0 pl-5 space-y-1.5'
     : isZhHero
       ? 'my-2 first:mt-0 last:mb-0 pl-5 space-y-1.5'
       : 'my-3 pl-5 space-y-1.5';
@@ -163,7 +165,6 @@ function createMarkdownComponents(
     ),
     h2: ({ children }: { children?: ReactNode }) => (
       <h2
-        id={secondaryHeadingStyle ? undefined : stableHeadingId}
         className={
           secondaryHeadingStyle
             ? 'text-[1.02em] font-bold text-[var(--accent-text)] mt-0.5 mb-0 leading-snug'
@@ -175,7 +176,6 @@ function createMarkdownComponents(
     ),
     h3: ({ children }: { children?: ReactNode }) => (
       <h3
-        id={secondaryHeadingStyle ? undefined : stableHeadingId}
         className={
           secondaryHeadingStyle
             ? 'text-[0.98em] font-semibold text-[var(--accent-text)] mt-0.5 mb-0 leading-snug'
@@ -450,17 +450,22 @@ const MarkdownBlockItem = memo(function MarkdownBlockItem({
   if (block.kind === 'video') {
     const video = parseVideoBlock(block.raw);
     if (video) {
-      return <MediaEmbedCard video={video} onOpenImage={onOpenImage} />;
+      return (
+        <div className="px-2 sm:px-0">
+          <MediaEmbedCard video={video} onOpenImage={onOpenImage} />
+        </div>
+      );
     }
   }
 
   if (bilingualMode === 'original' || !block.translatable) {
     const useQuietMeta = Boolean(block.isMetadata && block.kind !== 'heading');
-    const cvClass = block.headingId ? '' : 'cv-reader-block';
+    const cvClass = block.headingId ? 'scroll-mt-16' : 'cv-reader-block';
     return (
       <div
+        id={block.headingId}
         data-block-meta={block.isMetadata ? 'true' : undefined}
-        className={`min-w-0 max-w-full ${cvClass} ${useQuietMeta ? 'my-2 opacity-80' : ''}`}
+        className={`min-w-0 max-w-full px-3 sm:px-0 ${cvClass} ${useQuietMeta ? 'my-2 opacity-80' : ''}`}
       >
         {quickQuoteButton}
         <ReactMarkdown
@@ -476,11 +481,12 @@ const MarkdownBlockItem = memo(function MarkdownBlockItem({
   }
 
   if (bilingualMode === 'zh') {
-    const cvClass = block.headingId ? '' : 'cv-reader-block';
+    const cvClass = block.headingId ? 'scroll-mt-16' : 'cv-reader-block';
     return (
       <div
+        id={block.headingId}
         data-block-hash={block.hash}
-        className={`min-w-0 max-w-full ${cvClass} ${block.kind === 'paragraph' ? (block.isContinuation ? 'my-3' : 'my-4') : ''}`}
+        className={`min-w-0 max-w-full px-3 sm:px-0 ${cvClass} ${block.kind === 'paragraph' ? (block.isContinuation ? 'my-3' : 'my-4') : ''}`}
       >
         {quickQuoteButton}
         {formattedZh ? (
@@ -530,8 +536,13 @@ const MarkdownBlockItem = memo(function MarkdownBlockItem({
           : 'scroll-mt-16 text-[1.05em] font-semibold text-[var(--zh-text)] mt-5 mb-1.5 leading-snug';
     const HeadingTag = origH.level === 1 ? 'h1' : origH.level === 2 ? 'h2' : 'h3';
     return (
-      <div data-block-hash={block.hash} data-testid="bilingual-pair" className="min-w-0 max-w-full">
-        <HeadingTag id={block.headingId} className={headingClass}>
+      <div
+        id={block.headingId}
+        data-block-hash={block.hash}
+        data-testid="bilingual-pair"
+        className="min-w-0 max-w-full px-3 sm:px-0 scroll-mt-16"
+      >
+        <HeadingTag className={headingClass}>
           <span data-testid="bilingual-orig-block">
             <ReactMarkdown
               remarkPlugins={REMARK_PLUGINS}
@@ -569,11 +580,11 @@ const MarkdownBlockItem = memo(function MarkdownBlockItem({
       <div
         data-block-hash={block.hash}
         data-testid="bilingual-pair"
-        className="cv-reader-block my-2.5 leading-[1.75] min-w-0 max-w-full"
+        className="cv-reader-block my-2.5 px-3 sm:px-0 leading-[1.75] min-w-0 max-w-full"
       >
         <span
           data-testid="bilingual-orig-block"
-          className="text-[0.96em] text-[var(--reader-orig-text)]"
+          className="text-[1.0em] font-medium text-[var(--reader-orig-text)]"
         >
           <ReactMarkdown
             remarkPlugins={REMARK_PLUGINS}
@@ -605,13 +616,21 @@ const MarkdownBlockItem = memo(function MarkdownBlockItem({
 
   return (
     <div
+      id={block.headingId}
       data-block-hash={block.hash}
       data-testid="bilingual-pair"
-      className={`min-w-0 max-w-full ${block.headingId ? '' : 'cv-reader-block'} ${
+      className={`min-w-0 max-w-full ${block.headingId ? 'scroll-mt-16' : 'cv-reader-block'} ${
         isHeading ? 'mt-5 mb-2' : block.isContinuation ? 'mt-2.5 mb-3.5' : 'mt-3.5 mb-4.5'
       }`}
     >
-      <div data-testid="bilingual-orig-block" className={isHeading ? '' : 'px-0.5 pb-1.5'}>
+      <div
+        data-testid="bilingual-orig-block"
+        className={
+          isHeading
+            ? 'px-3 sm:px-0'
+            : 'w-full rounded-none sm:rounded-r-xl sm:rounded-l-[4px] border-t border-b border-r-0 sm:border-r border-[var(--orig-outline)] border-l-[3px] border-l-[var(--orig-rail)] bg-[var(--orig-surface)] px-3 py-2.5 sm:px-4 text-[1.02em] text-[var(--reader-orig-text)] shadow-xs min-w-0 max-w-full mb-1.5'
+        }
+      >
         {quickQuoteButton}
         <ReactMarkdown
           remarkPlugins={REMARK_PLUGINS}
@@ -625,7 +644,7 @@ const MarkdownBlockItem = memo(function MarkdownBlockItem({
       {formattedZh ? (
         <div
           data-testid="bilingual-zh-block"
-          className="rounded-r-xl rounded-l-[4px] border border-[var(--zh-outline)] border-l-[3px] border-l-[var(--zh-rail)] bg-[var(--zh-surface)] px-3.5 py-2.5 text-[1.03em] text-[var(--zh-text)] shadow-sm min-w-0 max-w-full"
+          className="w-full rounded-none sm:rounded-r-xl sm:rounded-l-[4px] border-t border-b border-r-0 sm:border-r border-[var(--zh-outline)] border-l-[3px] border-l-[var(--zh-rail)] bg-[var(--zh-surface)] px-3 py-2.5 sm:px-4 text-[1.02em] text-[var(--zh-text)] shadow-xs min-w-0 max-w-full"
         >
           <ReactMarkdown
             remarkPlugins={REMARK_PLUGINS}
@@ -637,7 +656,7 @@ const MarkdownBlockItem = memo(function MarkdownBlockItem({
           </ReactMarkdown>
         </div>
       ) : isTranslating ? (
-        <div className="mt-1 mb-2 flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 px-3 py-1.5 text-xs text-[var(--text-muted)]">
+        <div className="mt-1 mb-2 mx-2.5 sm:mx-0 flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 px-3 py-1.5 text-xs text-[var(--text-muted)]">
           <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
           <span>正在翻译本段（公式、代码与引用自动保护）...</span>
         </div>
@@ -648,6 +667,7 @@ const MarkdownBlockItem = memo(function MarkdownBlockItem({
 
 export const MarkdownRenderer = memo(function MarkdownRenderer({
   markdown,
+  blocks: preParsedBlocks,
   fontSize,
   githubRepo,
   bilingualMode = 'original',
@@ -660,7 +680,10 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onBlocksVisibleRef = useRef(onBlocksVisible);
   onBlocksVisibleRef.current = onBlocksVisible;
-  const blocks = useMemo(() => parseMarkdownBlocks(markdown, githubRepo), [markdown, githubRepo]);
+  const blocks = useMemo(
+    () => preParsedBlocks ?? parseMarkdownBlocks(markdown, githubRepo),
+    [preParsedBlocks, markdown, githubRepo],
+  );
 
   const handleOpenImage = useCallback((img: { src: string; alt: string }) => {
     setLightboxImage(img);
@@ -693,7 +716,9 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
     return { primary, zhOnly, bilingualOrig, bilingualZh, inlineOrig, inlineZh };
   }, [handleOpenImage]);
 
-  // Viewport-aware lazy translation observer (600px vertical prefetch margin)
+  // Dual-tier IntersectionObserver:
+  // 1) Immediate viewport observer -> 'viewport' urgent priority (preempts stale background batches)
+  // 2) Wide lookahead observer -> 'prefetch' background priority so scrolling hits warm cache
   useEffect(() => {
     if (bilingualMode === 'original' || !onBlocksVisibleRef.current) return;
     const root = containerRef.current;
@@ -702,7 +727,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
     const elements = Array.from(root.querySelectorAll<HTMLElement>('[data-block-hash]'));
     if (elements.length === 0) return;
 
-    const observer = new IntersectionObserver(
+    const viewportObserver = new IntersectionObserver(
       (entries) => {
         const visible: string[] = [];
         for (const entry of entries) {
@@ -712,16 +737,36 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
           }
         }
         if (visible.length > 0) {
-          onBlocksVisibleRef.current?.(visible);
+          onBlocksVisibleRef.current?.(visible, 'viewport');
         }
       },
-      { rootMargin: '600px 0px 600px 0px', threshold: 0.01 },
+      { rootMargin: '80px 0px 180px 0px', threshold: 0.01 },
+    );
+
+    const prefetchObserver = new IntersectionObserver(
+      (entries) => {
+        const nearby: string[] = [];
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const hash = (entry.target as HTMLElement).dataset.blockHash;
+            if (hash) nearby.push(hash);
+          }
+        }
+        if (nearby.length > 0) {
+          onBlocksVisibleRef.current?.(nearby, 'prefetch');
+        }
+      },
+      { rootMargin: '700px 0px 1100px 0px', threshold: 0.01 },
     );
 
     for (const el of elements) {
-      observer.observe(el);
+      viewportObserver.observe(el);
+      prefetchObserver.observe(el);
     }
-    return () => observer.disconnect();
+    return () => {
+      viewportObserver.disconnect();
+      prefetchObserver.disconnect();
+    };
   }, [bilingualMode, blocks]);
 
   return (

@@ -41,16 +41,37 @@ const WorkspaceConfigPage = lazy(() =>
 
 function RouteLoadingFallback() {
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] px-4 pt-16 max-w-2xl mx-auto space-y-3">
-      <div className="h-8 w-2/3 rounded-lg bg-[var(--surface)]" />
-      <div className="h-32 rounded-xl bg-[var(--surface)]" />
-      <div className="h-48 rounded-xl bg-[var(--surface)]" />
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] px-4 pt-14 max-w-2xl mx-auto space-y-3.5 sp-page-enter">
+      <div className="flex items-center gap-2">
+        <div className="h-7 w-28 rounded-xl sp-skeleton" />
+        <div className="h-7 flex-1 rounded-xl sp-skeleton" />
+      </div>
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2.5">
+        <div className="h-4 w-1/3 rounded-md sp-skeleton" />
+        <div className="h-5 w-11/12 rounded-md sp-skeleton" />
+        <div className="h-4 w-4/5 rounded-md sp-skeleton" />
+      </div>
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2.5">
+        <div className="h-4 w-1/4 rounded-md sp-skeleton" />
+        <div className="h-5 w-5/6 rounded-md sp-skeleton" />
+        <div className="h-24 w-full rounded-xl sp-skeleton" />
+      </div>
     </div>
   );
 }
 
 export function App() {
   useEffect(() => {
+    // WHY: Chromium / Android WebView native history.scrollRestoration='auto' runs AFTER
+    // React's useLayoutEffect on popstate/back gestures and resets window.scrollY to 0,
+    // clobbering FeedPage's exact card-anchored scroll memory.
+    if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
+      try {
+        window.history.scrollRestoration = 'manual';
+      } catch {
+        // ignore restricted history implementations
+      }
+    }
     applyTheme(getInitialTheme());
     applyLanguage(getInitialLanguage());
     void getReaderPrefs().then((prefs) => {

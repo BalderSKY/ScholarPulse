@@ -55,13 +55,15 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
 
     await expect(page.getByTestId("reader-title-zh")).toContainText("RepoGraph-R1");
     await expect(page.getByTestId("study-card")).toBeVisible();
-    await expect(page.getByTestId("study-card-body")).toBeVisible();
+    // Clean reader canvas: study card starts collapsed so body content is visible immediately
+    await expect(page.getByTestId("study-card-body")).toBeHidden();
+    await expect(page.getByTestId("bilingual-control-bar")).toHaveCount(0);
 
-    // Collapsible study card
+    // Collapsible study card opens & closes on tap
+    await page.getByTestId("study-card-toggle").click();
+    await expect(page.getByTestId("study-card-body")).toBeVisible();
     await page.getByTestId("study-card-toggle").click();
     await expect(page.getByTestId("study-card-body")).toBeHidden();
-    await page.getByTestId("study-card-toggle").click();
-    await expect(page.getByTestId("study-card-body")).toBeVisible();
 
     // KaTeX math nodes rendered
     const katexCount = await page.locator(".katex").count();
@@ -187,8 +189,10 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await page.goto("/#/paper/2512.01234");
     await expect(page.getByTestId("reader-title-zh")).toContainText("RepoGraph-R1");
 
-    // Switch to bilingual interleaved mode
-    await page.getByTestId("bilingual-mode-bilingual").click();
+    // Switch to bilingual interleaved mode via unified 「排版」 drawer
+    await page.getByTestId("toolbar-typography-btn").click();
+    await page.getByTestId("typography-bilingual-bilingual").click();
+    await page.getByLabel(/关闭排版面板|Close display panel/).click();
     await expect(page.getByTestId("reader-markdown")).toHaveAttribute(
       "data-bilingual-mode",
       "bilingual",
@@ -202,23 +206,31 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await expect(inlineHeadingZh).toBeVisible();
     await expect(inlineHeadingZh).toContainText("引言");
 
-    // Verify reading hierarchy: Chinese translation is visually larger & distinct from English original
+    // Verify equal visual contrast & prominence for English original and Chinese translation cards
     const typographyHierarchy = await page.evaluate(() => {
       const pairs = Array.from(document.querySelectorAll('[data-testid="bilingual-pair"]'));
       const prosePair = pairs.find((el) => el.querySelector('[data-testid="bilingual-orig-block"] p') && el.querySelector('[data-testid="bilingual-zh-block"] p'));
       if (!prosePair) return null;
-      const origP = prosePair.querySelector('[data-testid="bilingual-orig-block"] p')!;
-      const zhP = prosePair.querySelector('[data-testid="bilingual-zh-block"] p')!;
+      const origCard = prosePair.querySelector('[data-testid="bilingual-orig-block"]')!;
+      const zhCard = prosePair.querySelector('[data-testid="bilingual-zh-block"]')!;
+      const origP = origCard.querySelector('p')!;
+      const zhP = zhCard.querySelector('p')!;
       return {
         origSize: parseFloat(getComputedStyle(origP).fontSize),
         zhSize: parseFloat(getComputedStyle(zhP).fontSize),
         origColor: getComputedStyle(origP).color,
         zhColor: getComputedStyle(zhP).color,
+        origBg: getComputedStyle(origCard).backgroundColor,
+        zhBg: getComputedStyle(zhCard).backgroundColor,
+        origRail: getComputedStyle(origCard).borderLeftColor,
+        zhRail: getComputedStyle(zhCard).borderLeftColor,
       };
     });
     expect(typographyHierarchy).not.toBeNull();
-    expect(typographyHierarchy!.zhSize).toBeGreaterThan(typographyHierarchy!.origSize);
-    expect(typographyHierarchy!.zhColor).not.toBe(typographyHierarchy!.origColor);
+    expect(Math.abs(typographyHierarchy!.zhSize - typographyHierarchy!.origSize)).toBeLessThanOrEqual(1);
+    expect(typographyHierarchy!.origColor).toBe(typographyHierarchy!.zhColor);
+    expect(typographyHierarchy!.origBg).toBe(typographyHierarchy!.zhBg);
+    expect(typographyHierarchy!.origRail).not.toBe(typographyHierarchy!.zhRail);
 
     // Verify KaTeX display & inline math still intact inside bilingual mode
     await expect(page.locator(".katex-display").first()).toBeVisible();
@@ -230,8 +242,10 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await assertNoHorizontalOverflow(page, "Bilingual Reader 375x812");
     await page.setViewportSize({ width: 390, height: 844 });
 
-    // Switch to Chinese-only mode and verify persistence across reload
-    await page.getByTestId("bilingual-mode-zh").click();
+    // Switch to Chinese-only mode via 「排版」 drawer and verify persistence across reload
+    await page.getByTestId("toolbar-typography-btn").click();
+    await page.getByTestId("typography-bilingual-zh").click();
+    await page.getByLabel(/关闭排版面板|Close display panel/).click();
     await expect(page.getByTestId("reader-markdown")).toHaveAttribute("data-bilingual-mode", "zh");
     await page.reload();
     await expect(page.getByTestId("reader-markdown")).toHaveAttribute("data-bilingual-mode", "zh");
@@ -297,10 +311,12 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await page.goto("/#/paper/2512.01234");
     await expect(page.getByTestId("reader-title-zh")).toContainText("RepoGraph-R1");
 
-    // Switch to zh-only mode and verify heading anchors still match English TOC IDs
-    await page.getByTestId("bilingual-mode-zh").click();
+    // Switch to zh-only mode via 「排版」 drawer and verify heading anchors still match English TOC IDs
+    await page.getByTestId("toolbar-typography-btn").click();
+    await page.getByTestId("typography-bilingual-zh").click();
+    await page.getByLabel(/关闭排版面板|Close display panel/).click();
     await expect(page.getByTestId("bilingual-zh-block").first()).toBeVisible();
-    await expect(page.locator('h2[id="3-experimental-results"]')).toBeVisible();
+    await expect(page.locator('[id="3-experimental-results"]')).toBeVisible();
 
     // Configure BYOK key in Settings and verify JSON backup redacts apiKey by default
     await page.goto("/#/settings");
@@ -470,8 +486,10 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await page.getByTestId("settings-save-btn").click();
     await expect(page.getByTestId("settings-save-btn")).toContainText("已保存");
 
-    // Launch Prerequisite Knowledge Tree directly from ReaderPage
+    // Launch Prerequisite Knowledge Tree from unified 「排版 → 工具」 drawer
     await page.goto("/#/paper/2512.01234");
+    await page.getByTestId("toolbar-typography-btn").click();
+    await page.getByTestId("typography-tab-tools").click();
     await page.getByTestId("reader-goto-map-btn").click();
 
     await expect(page.getByTestId("agent-step-timeline")).toBeVisible();
@@ -613,6 +631,7 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
   }) => {
     await page.goto("/#/");
     await expect(page.getByTestId("paper-card").first()).toBeVisible();
+    await expect(page.getByTestId("paper-fulltext-badge").first()).toBeVisible();
 
     // Navigate to Research Studio via header button
     await page.getByTestId("nav-studio").click();
@@ -836,11 +855,12 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await page.getByTestId("clinical-filter-rct_meta").click();
     await expect(medCards).toHaveCount(2);
 
-    // Open Semaglutide HFpEF Phase 3 RCT -> verify PICO 4-quadrant card, n = 1,248 & HR 0.72
+    // Open Semaglutide HFpEF Phase 3 RCT -> verify collapsed PICO header expands cleanly to 4-quadrant card, n = 1,248 & HR 0.72
     await page.locator('[data-testid="paper-card"][data-paper-id="pmid-39601234"]').click();
     await expect(page.getByTestId("clinical-study-card")).toBeVisible();
     await expect(page.getByTestId("clinical-evidence-pill")).toContainText("Level I");
     await expect(page.getByTestId("clinical-sample-size")).toContainText("n = 1,248");
+    await page.getByTestId("clinical-study-card-toggle").click();
     await expect(page.getByTestId("clinical-primary-endpoint")).toContainText("HR 0.72");
     await expect(page.getByTestId("clinical-pico-p")).toBeVisible();
     await expect(page.getByTestId("clinical-pico-i")).toBeVisible();
@@ -1083,6 +1103,57 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await assertNoHorizontalOverflow(page, "Studio Lab 375x812");
     await page.setViewportSize({ width: 390, height: 844 });
+
+    // Seed an active filter_rank_rule into Dexie labExtensions -> verify FeedPage lab banner is 100% clickable:
+    // expands rule details on tap, navigates via "管理", and vanishes immediately on 1-tap "停用"!
+    await page.evaluate(async () => {
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open("hf-paper-pulse-db");
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const idb = req.result;
+          const tx = idb.transaction("labExtensions", "readwrite");
+          tx.objectStore("labExtensions").put({
+            id: "lab-test-rule-1",
+            workspaceId: "ai-cs",
+            kind: "filter_rank_rule",
+            name: "高分代码加权规则",
+            description: "含代码高分论文置顶",
+            enabled: true,
+            pinnedTo: "none",
+            version: 1,
+            payload: {
+              kind: "filter_rank_rule",
+              match: "all",
+              conditions: [{ field: "relevance_score", op: ">=", value: 7 }],
+              effect: { boost: 1.5, pinTop: true },
+            },
+            history: [],
+            circuitBreaker: { consecutiveErrors: 0, trippedAt: null, lastError: null },
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            deletedAt: null,
+          });
+          tx.oncomplete = () => {
+            idb.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+    });
+
+    await page.goto("/#/");
+    const labSlot = page.getByTestId("feed-lab-slot");
+    await expect(labSlot).toBeVisible();
+    await page.getByTestId("feed-lab-toggle-btn").click();
+    await expect(labSlot).toContainText("高分代码加权规则");
+    await page.getByTestId("feed-lab-manage-btn").click();
+    await expect(page).toHaveURL(/#\/studio\?tab=lab/);
+    await page.goto("/#/");
+    await expect(labSlot).toBeVisible();
+    await page.getByTestId("feed-lab-disable-all-btn").click();
+    await expect(labSlot).toBeHidden();
   });
 
   test("20. End-to-End Agent Tool-Calling Reliability: 422->tool_calls Fallback, LaTeX JSON Repair, Diagram/SVG Export, Self-Correction & Prose Recovery", async ({
@@ -1284,13 +1355,15 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await expect(page.getByTestId("feed-unread-toggle")).toContainText("Unread");
     await assertNoHorizontalOverflow(page, "Feed EN 390x844");
 
-    // Reader + Display popover render English controls
+    // Reader + unified Display popover render English controls cleanly with zero inline control clutter
     await page.goto("/#/paper/2512.01234");
     await expect(page.getByTestId("reader-back-btn")).toContainText("Feed");
-    await expect(page.getByTestId("bilingual-mode-bilingual")).toContainText("Bilingual");
+    await expect(page.getByTestId("bilingual-control-bar")).toHaveCount(0);
     await page.getByTestId("toolbar-typography-btn").click();
     await expect(page.getByTestId("typography-popover")).toContainText("Translation");
     await expect(page.getByTestId("typography-bilingual-bilingual")).toHaveText("Bilingual");
+    await expect(page.getByTestId("typography-tab-fulltext")).toContainText("Full Text");
+    await expect(page.getByTestId("typography-tab-tools")).toContainText("Tools");
     await assertNoHorizontalOverflow(page, "Reader EN 390x844");
 
     // Drawer quick toggle switches cleanly back to Chinese
@@ -1300,5 +1373,267 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await page.getByTestId("drawer-lang-toggle").click();
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(page.getByTestId("agent-command-drawer")).toContainText("科研空间");
+  });
+
+  test("22. Organized tag bar with counts/toggle/drawer and Feed scroll+filter memory when returning from Reader", async ({
+    page,
+  }) => {
+    await page.goto("/#/");
+    await expect(page.getByTestId("paper-card").first()).toBeVisible();
+    await expect(page.getByTestId("paper-fulltext-badge").first()).toBeVisible();
+
+    // Switch to All tab so we have enough cards to scroll and test multiple tags
+    await page.getByTestId("feed-tab-all").click();
+    const initialCardCount = await page.getByTestId("paper-card").count();
+    expect(initialCardCount).toBeGreaterThanOrEqual(3);
+
+    // Pinned ALL chip stays visible and shows count; tapping a tag filters & tapping again toggles back to ALL
+    const allChip = page.locator('[data-testid="tag-chip"][data-tag="全部"]');
+    await expect(allChip).toHaveAttribute("aria-pressed", "true");
+
+    const firstTagChip = page.locator('[data-testid="tag-chip-list"] [data-testid="tag-chip"]').first();
+    const tagLabel = (await firstTagChip.getAttribute("data-tag")) ?? "";
+    expect(tagLabel.length).toBeGreaterThan(0);
+
+    await firstTagChip.click();
+    await expect(firstTagChip).toHaveAttribute("aria-pressed", "true");
+    // Tapping the active tag again clears back to ALL without scrolling back to the left
+    await firstTagChip.click();
+    await expect(allChip).toHaveAttribute("aria-pressed", "true");
+
+    // Expandable 2D tag drawer opens cleanly if > 4 tags exist
+    const drawerToggle = page.getByTestId("tag-drawer-toggle");
+    if (await drawerToggle.count()) {
+      await drawerToggle.click();
+      await expect(page.getByTestId("tag-drawer-panel")).toBeVisible();
+      await drawerToggle.click();
+      await expect(page.getByTestId("tag-drawer-panel")).toHaveCount(0);
+    }
+
+    // Scroll down in Feed, open a paper, scroll inside Reader, and navigate back -> exact card anchor & scrollY restored!
+    const targetCard = page.getByTestId("paper-card").nth(3);
+    const targetPaperId = (await targetCard.getAttribute("data-paper-id")) ?? "";
+    expect(targetPaperId.length).toBeGreaterThan(0);
+    await targetCard.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(80);
+    const scrollBeforeOpen = await page.evaluate(() => Math.round(window.scrollY));
+    expect(scrollBeforeOpen).toBeGreaterThan(100);
+    const cardTopBefore = await targetCard.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+
+    await targetCard.click();
+    await expect(page.getByTestId("reader-back-btn")).toBeVisible();
+    // Scroll down inside Reader so window.scrollY changes completely before returning
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await page.waitForTimeout(60);
+
+    await page.getByTestId("reader-back-btn").click();
+    await expect(page.getByTestId("paper-card").first()).toBeVisible();
+    await expect(page.getByTestId("feed-tab-all")).toHaveAttribute("aria-selected", "true");
+    // Wait past the 280ms settle guard to confirm nothing snaps back to 0!
+    await page.waitForTimeout(360);
+    const scrollAfterBack = await page.evaluate(() => Math.round(window.scrollY));
+    expect(scrollAfterBack).toBeGreaterThan(100);
+    const cardTopAfter = await page
+      .locator(`[data-paper-id="${targetPaperId}"]`)
+      .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    expect(Math.abs(cardTopAfter - cardTopBefore)).toBeLessThanOrEqual(32);
+
+    // Hardware back (popstate) must also restore exact card position
+    await page.locator(`[data-paper-id="${targetPaperId}"]`).click();
+    await expect(page.getByTestId("reader-back-btn")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId("paper-card").first()).toBeVisible();
+    await page.waitForTimeout(360);
+    const scrollAfterPopstate = await page.evaluate(() => Math.round(window.scrollY));
+    expect(scrollAfterPopstate).toBeGreaterThan(100);
+
+    // Scrolling back to top (0) and opening the first card must remember 0 (NOT snap back to old scrollY!)
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(80);
+    await page.getByTestId("paper-card").first().click();
+    await expect(page.getByTestId("reader-back-btn")).toBeVisible();
+    await page.getByTestId("reader-back-btn").click();
+    await expect(page.getByTestId("paper-card").first()).toBeVisible();
+    await page.waitForTimeout(360);
+    const scrollAfterTopReturn = await page.evaluate(() => Math.round(window.scrollY));
+    expect(scrollAfterTopReturn).toBeLessThanOrEqual(20);
+  });
+
+  test("23. Unfetchable / abstract-only medicine paper surfaces direct legal OA mirror links (Europe PMC / OpenAlex / CORE / Unpaywall / PubScholar / ChinaXiv / NSFC-OR / SinoMed)", async ({
+    page,
+  }) => {
+    // Switch to Medicine workspace via Drawer & complete onboarding
+    await page.goto("/#/");
+    await expect(page.getByTestId("paper-card").first()).toBeVisible();
+    await page.getByTestId("agent-drawer-trigger").click();
+    await expect(page.getByTestId("agent-command-drawer")).toBeVisible();
+    await page.getByTestId("drawer-workspace-medicine").click();
+
+    const onboardingModal = page.getByTestId("researcher-onboarding-modal");
+    if (await onboardingModal.isVisible().catch(() => false)) {
+      await page.getByTestId("onboarding-complete-btn").click();
+      await expect(onboardingModal).toBeHidden();
+    }
+
+    await expect(page.getByTestId("paper-card").first()).toBeVisible();
+
+    // Medicine fixture includes a non-OA abstract-only card with mirror-fallback badge
+    const mirrorCard = page.getByTestId("paper-card").filter({
+      has: page.getByTestId("paper-mirror-fallback-badge"),
+    });
+    expect(await mirrorCard.count()).toBeGreaterThan(0);
+    await mirrorCard.first().click();
+
+    // Native Reader排版 stays front-and-center (never hidden behind an external link hub)
+    await expect(page.getByTestId("reader-markdown")).toBeVisible({ timeout: 8000 });
+
+    // Edge-to-edge full-screen-width verification for Study Card, Clinical PICO Card, and Bilingual Bubbles on mobile
+    await page.getByTestId("toolbar-typography-btn").click();
+    await page.getByTestId("typography-bilingual-bilingual").click();
+    await page.getByLabel(/关闭排版面板|Close display panel/).click();
+    const layoutMetrics = await page.evaluate(() => {
+      const vw = window.innerWidth;
+      const scrollW = document.documentElement.scrollWidth;
+      const measure = (sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: Math.round(r.left), width: Math.round(r.width) };
+      };
+      return {
+        vw,
+        scrollW,
+        studyCard: measure('[data-testid="study-card"]'),
+        clinicalCard: measure('[data-testid="clinical-study-card"]'),
+        origBubble: measure('[data-testid="bilingual-orig-block"]'),
+      };
+    });
+    expect(layoutMetrics.scrollW).toBeLessThanOrEqual(layoutMetrics.vw + 1);
+    expect(layoutMetrics.studyCard?.left).toBeLessThanOrEqual(1);
+    expect(layoutMetrics.studyCard?.width ?? 0).toBeGreaterThanOrEqual(layoutMetrics.vw - 2);
+    if (layoutMetrics.clinicalCard) {
+      expect(layoutMetrics.clinicalCard.left).toBeLessThanOrEqual(1);
+      expect(layoutMetrics.clinicalCard.width).toBeGreaterThanOrEqual(layoutMetrics.vw - 2);
+    }
+    if (layoutMetrics.origBubble) {
+      expect(layoutMetrics.origBubble.left).toBeLessThanOrEqual(1);
+      expect(layoutMetrics.origBubble.width).toBeGreaterThanOrEqual(layoutMetrics.vw - 2);
+    }
+
+    // Inline reading canvas stays clutter-free (only 1-line summary banner); full-text & mirror tools live inside 「排版 → 全文与镜像」
+    await expect(page.getByTestId("reader-summary-only-banner")).toBeVisible({ timeout: 8000 });
+    await page.getByTestId("reader-open-fulltext-sheet-btn").click();
+    await expect(page.getByTestId("reader-inapp-aggregators")).toBeVisible({ timeout: 8000 });
+    await expect(page.getByTestId("reader-inapp-fetch-europe_pmc")).toBeVisible();
+    await expect(page.getByTestId("reader-inapp-fetch-openalex")).toBeVisible();
+    await expect(page.getByTestId("reader-inapp-fetch-unpaywall")).toBeVisible();
+    await expect(page.getByTestId("reader-inapp-fetch-core")).toBeVisible();
+
+    await expect(page.getByTestId("reader-oa-mirror-links")).toBeVisible({ timeout: 8000 });
+    for (const id of [
+      "europe-pmc",
+      "openalex",
+      "core",
+      "unpaywall",
+      "pubscholar",
+      "chinaxiv",
+      "nsfc-or",
+      "sinomed",
+    ]) {
+      const link = page.getByTestId(`reader-oa-mirror-${id}`);
+      await expect(link).toBeVisible();
+      const href = await link.getAttribute("href");
+      expect(href).toMatch(/^https:\/\//i);
+    }
+
+    await page.getByTestId("reader-oa-copy-query").click();
+    await expect(page.getByTestId("reader-oa-copy-feedback")).toBeVisible();
+    await page.getByLabel(/关闭排版面板|Close display panel/).click();
+
+    // Verify live DOM HTML import overwrites the abstract in App-native Markdown AND populates native TOC!
+    const longFiller = Array.from({ length: 8 }, (_, idx) =>
+      `<p>Clinical observation paragraph ${idx + 1} evaluating randomized patient outcomes across tertiary centers with double-blind monitoring and standardized adverse-event reporting.</p>`,
+    ).join("");
+    await page.evaluate((filler) => {
+      window.__paperPulseImportMirrorHtml?.(
+        "https://europepmc.org/article/MED/39990001",
+        "Imported Full Clinical Paper",
+        `<article>
+          <h2>1. Introduction</h2>
+          ${filler}
+          <h2>2. Methods and Cohort</h2>
+          ${filler}
+          <h2>3. Primary Outcomes</h2>
+          <p>The primary composite endpoint improved significantly with hazard ratio 0.68 and high safety tolerance across subgroups.</p>
+        </article>`,
+      );
+    }, longFiller);
+    await expect(page.getByTestId("reader-markdown")).toContainText("1. Introduction");
+    await expect(page.getByTestId("reader-markdown")).toContainText("2. Methods and Cohort");
+
+    // Verify instant TOC jump lands cleanly at BOTH a mid-article section (exact top alignment)
+    // AND a short tail section (bottom-of-page active heading highlight), even in pure-Chinese mode!
+    await page.getByTestId("toolbar-typography-btn").click();
+    await page.getByTestId("typography-tab-display").click();
+    await page.getByTestId("typography-bilingual-zh").click();
+    await page.getByLabel(/关闭排版面板|Close display panel/).click();
+    await page.getByTestId("toolbar-toc-btn").click();
+    await expect(page.getByTestId("toc-drawer")).toContainText("1. Introduction");
+    await expect(page.getByTestId("toc-drawer")).toContainText("2. Methods and Cohort");
+    await expect(page.getByTestId("toc-drawer")).toContainText("3. Primary Outcomes");
+
+    // 1) Mid-article section must teleport right below the sticky header (~58px)
+    await page.getByTestId("toc-item").filter({ hasText: "2. Methods and Cohort" }).click();
+    await expect(page.getByTestId("toc-drawer")).toBeHidden();
+    await expect
+      .poll(async () => {
+        return page.evaluate(() => {
+          const el = document.getElementById("2-methods-and-cohort");
+          return el ? Math.round(el.getBoundingClientRect().top) : 9999;
+        });
+      }, { timeout: 1500 })
+      .toBeLessThan(110);
+
+    // Re-opening TOC drawer highlights the active mid-article section
+    await page.getByTestId("toolbar-toc-btn").click();
+    await expect(
+      page.getByTestId("toc-item").filter({ hasText: "2. Methods and Cohort" }),
+    ).toHaveAttribute("data-active", "true");
+
+    // 2) Short tail section must scroll into view AND highlight as active at page bottom
+    await page.getByTestId("toc-item").filter({ hasText: "3. Primary Outcomes" }).click();
+    await expect(page.getByTestId("toc-drawer")).toBeHidden();
+    await expect
+      .poll(async () => {
+        return page.evaluate(() => {
+          const el = document.getElementById("3-primary-outcomes");
+          if (!el) return -1;
+          const top = Math.round(el.getBoundingClientRect().top);
+          return top >= 40 && top < window.innerHeight - 60 ? 1 : 0;
+        });
+      }, { timeout: 1500 })
+      .toBe(1);
+
+    await page.getByTestId("toolbar-toc-btn").click();
+    await expect(
+      page.getByTestId("toc-item").filter({ hasText: "3. Primary Outcomes" }),
+    ).toHaveAttribute("data-active", "true");
+    await page.getByLabel(/关闭目录|Close outline/).click();
+
+    // Navigate to Sources config (/space?tab=sources) -> Aggregator system defaults to Auto-Best and is configurable
+    await page.goto("/#/space?tab=sources");
+    await expect(page.getByTestId("sources-aggregator-config")).toBeVisible();
+    await expect(page.getByTestId("aggregator-mode-badge")).toContainText("自动选取最佳");
+
+    await page.getByTestId("aggregator-mode-custom").click();
+    await expect(page.getByTestId("aggregator-provider-list")).toBeVisible();
+    await page.getByTestId("aggregator-toggle-core").click();
+    await expect(page.getByTestId("aggregator-toggle-core")).toHaveAttribute("aria-checked", "false");
+
+    // Persistence across reload & 1-tap reset back to Auto-Best
+    await page.reload();
+    await expect(page.getByTestId("aggregator-mode-badge")).toContainText("自定义");
+    await page.getByTestId("aggregator-reset-btn").click();
+    await expect(page.getByTestId("aggregator-mode-badge")).toContainText("自动选取最佳");
   });
 });

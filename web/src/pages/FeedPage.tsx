@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,6 +32,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Stethoscope,
+  Tag,
   X,
 } from 'lucide-react';
 import type {
@@ -52,6 +54,11 @@ import {
   syncLiveHfPapers,
 } from '../lib/dataClient';
 import { analyzeRawSourceInput, STRATEGY_LABELS } from '../ingestion';
+import {
+  buildOrganizedFeedTags,
+  normalizeFeedTagKey,
+  paperMatchesSelectedTag,
+} from '../lib/feedTags';
 import { getLocalTodayIsoDate } from '../lib/hfLiveClient';
 import {
   db,
@@ -205,6 +212,77 @@ function isWithinDays(paperDate: string, anchorDate: string, days: number): bool
 }
 
 const FEED_VIEW_STATE_KEY = 'hf_paper_pulse_feed_state_v1';
+const FEED_RETURN_SNAPSHOT_PREFIX = 'hf_paper_pulse_feed_return_v1::';
+
+type ClinicalFilterId = 'all' | 'rct_meta' | 'guideline' | 'oa' | 'preprint' | 'basic';
+type RepoFilterId = 'all' | 'paper_code' | 'trending' | 'ai_system' | 'devtools';
+
+interface FeedReturnSnapshot {
+  scrollY: number;
+  visibleCount: number;
+  searchQuery: string;
+  clinicalFilter: ClinicalFilterId;
+  repoFilter: RepoFilterId;
+  lastPaperId: string;
+  /** Exact viewport-relative top offset of the clicked card so return lands on the exact same pixel even if heights shift. */
+  lastPaperOffsetTop: number | null;
+  savedAt: number;
+}
+
+// Module-level instant return cache so navigating back from Reader -> Feed paints on frame 0
+// with identical studioProfile, translated titles, manifest, and exact card-anchored scroll position.
+const cachedManifestByWorkspace = new Map<string, IndexManifest>();
+const cachedDailyByKey = new Map<string, IndexPaperSummary[]>();
+const cachedStudioProfileByWorkspace = new Map<string, StudioProfileSnapshot>();
+let cachedWorkspacesSnap: WorkspaceSnapshot | null = null;
+let cachedTitleTranslations: Record<string, string> = {};
+const memoryReturnSnapshots = new Map<string, FeedReturnSnapshot>();
+
+function loadFeedReturnSnapshot(workspaceId: string): FeedReturnSnapshot | null {
+  const mem = memoryReturnSnapshots.get(workspaceId);
+  if (mem) return mem;
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${FEED_RETURN_SNAPSHOT_PREFIX}${workspaceId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<FeedReturnSnapshot>;
+    return {
+      scrollY: typeof parsed.scrollY === 'number' && parsed.scrollY >= 0 ? parsed.scrollY : 0,
+      visibleCount:
+        typeof parsed.visibleCount === 'number' && parsed.visibleCount >= PAGE_SIZE
+          ? parsed.visibleCount
+          : PAGE_SIZE,
+      searchQuery: typeof parsed.searchQuery === 'string' ? parsed.searchQuery : '',
+      clinicalFilter: (parsed.clinicalFilter as ClinicalFilterId) ?? 'all',
+      repoFilter: (parsed.repoFilter as RepoFilterId) ?? 'all',
+      lastPaperId: typeof parsed.lastPaperId === 'string' ? parsed.lastPaperId : '',
+      lastPaperOffsetTop:
+        typeof parsed.lastPaperOffsetTop === 'number' && Number.isFinite(parsed.lastPaperOffsetTop)
+          ? parsed.lastPaperOffsetTop
+          : null,
+      savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveFeedReturnSnapshot(workspaceId: string, snap: FeedReturnSnapshot): void {
+  memoryReturnSnapshots.set(workspaceId, snap);
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(`${FEED_RETURN_SNAPSHOT_PREFIX}${workspaceId}`, JSON.stringify(snap));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function escapeAttrValue(val: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(val);
+  }
+  return val.replace(/["\\]/g, '\\$&');
+}
 
 interface SavedFeedViewState {
   activeTab: FeedTab;
@@ -267,8 +345,15 @@ export function FeedPage() {
   const activeWorkspaceIdRef = useRef(activeWorkspaceId);
   activeWorkspaceIdRef.current = activeWorkspaceId;
   const prevWorkspaceIdRef = useRef(activeWorkspaceId);
-  const [workspacesSnap, setWorkspacesSnap] = useState<WorkspaceSnapshot | null>(null);
+  const [workspacesSnap, setWorkspacesSnap] = useState<WorkspaceSnapshot | null>(
+    () => cachedWorkspacesSnap,
+  );
   const initialSaved = useMemo(() => loadSavedFeedViewState(activeWorkspaceId), []);
+  const initialReturnSnap = useMemo(() => loadFeedReturnSnapshot(activeWorkspaceId), []);
+  const initialCachedManifest = useMemo(
+    () => cachedManifestByWorkspace.get(activeWorkspaceId) ?? null,
+    [],
+  );
 
   const activeWorkspace = useMemo(
     () => workspacesSnap?.workspaces.find((w) => w.id === activeWorkspaceId) ?? null,
@@ -287,9 +372,12 @@ export function FeedPage() {
     [activeWorkspace, activeWorkspaceId],
   );
 
-  const [manifest, setManifest] = useState<IndexManifest | null>(null);
-  const [dailyPapers, setDailyPapers] = useState<IndexPaperSummary[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [manifest, setManifest] = useState<IndexManifest | null>(initialCachedManifest);
+  const [dailyPapers, setDailyPapers] = useState<IndexPaperSummary[] | null>(() => {
+    const initDate = searchParams.get('date') ?? initialSaved.selectedDate ?? initialCachedManifest?.available_dates[0] ?? '';
+    return initDate ? (cachedDailyByKey.get(`${activeWorkspaceId}::${initDate}`) ?? null) : null;
+  });
+  const [loading, setLoading] = useState(() => !initialCachedManifest);
   const [error, setError] = useState<string | null>(null);
   const [syncingLive, setSyncingLive] = useState(false);
   const [syncVersion, setSyncVersion] = useState(0);
@@ -311,28 +399,58 @@ export function FeedPage() {
   const [activeTab, setActiveTab] = useState<FeedTab>(initialSaved.activeTab);
   const [selectedType, setSelectedType] = useState<'all' | IntelItemType>(initialSaved.selectedType);
   const [weightTunerOpen, setWeightTunerOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialReturnSnap?.searchQuery ?? '');
   const [selectedTag, setSelectedTag] = useState<string>(initialSaved.selectedTag);
+  const [tagDrawerOpen, setTagDrawerOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(initialSaved.unreadOnly);
   const [focusTopicId, setFocusTopicId] = useState<string | null>(initialSaved.focusTopicId);
-  const [clinicalFilter, setClinicalFilter] = useState<
-    'all' | 'rct_meta' | 'guideline' | 'oa' | 'preprint' | 'basic'
-  >('all');
-  const [repoFilter, setRepoFilter] = useState<
-    'all' | 'paper_code' | 'trending' | 'ai_system' | 'devtools'
-  >('all');
+  const [clinicalFilter, setClinicalFilter] = useState<ClinicalFilterId>(
+    initialReturnSnap?.clinicalFilter ?? 'all',
+  );
+  const [repoFilter, setRepoFilter] = useState<RepoFilterId>(
+    initialReturnSnap?.repoFilter ?? 'all',
+  );
   const [viewOwnerWorkspaceId, setViewOwnerWorkspaceId] = useState<string>(() => activeWorkspaceId);
   const [savedDate, setSavedDate] = useState<string | null>(initialSaved.selectedDate);
   const [revealHiddenMuted, setRevealHiddenMuted] = useState(false);
-  const [studioProfile, setStudioProfile] = useState<StudioProfileSnapshot | null>(null);
+  const [studioProfile, setStudioProfile] = useState<StudioProfileSnapshot | null>(
+    () => cachedStudioProfileByWorkspace.get(activeWorkspaceId) ?? null,
+  );
   const [readingStatusMap, setReadingStatusMap] = useState<Map<string, ReadingQueueStatus>>(() => new Map());
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [visibleCount, setVisibleCount] = useState(initialReturnSnap?.visibleCount ?? PAGE_SIZE);
   const [dateJumpOpen, setDateJumpOpen] = useState(false);
+  const pendingScrollRestoreRef = useRef<{
+    scrollY: number;
+    lastPaperId: string;
+    lastPaperOffsetTop: number | null;
+  } | null>(
+    initialReturnSnap && (initialReturnSnap.scrollY > 0 || Boolean(initialReturnSnap.lastPaperId))
+      ? {
+          scrollY: initialReturnSnap.scrollY,
+          lastPaperId: initialReturnSnap.lastPaperId,
+          lastPaperOffsetTop: initialReturnSnap.lastPaperOffsetTop,
+        }
+      : null,
+  );
+  const isReturningFromSnapshotRef = useRef(Boolean(pendingScrollRestoreRef.current));
+  const isRestoringScrollRef = useRef(false);
+  const lastLiveScrollYRef = useRef<number>(initialReturnSnap?.scrollY ?? 0);
+  const lastExplicitSaveAtRef = useRef<number>(0);
+  const skipNextVisibleResetRef = useRef(true);
+  const liveReturnStateRef = useRef({
+    visibleCount,
+    searchQuery,
+    clinicalFilter,
+    repoFilter,
+  });
+  liveReturnStateRef.current = { visibleCount, searchQuery, clinicalFilter, repoFilter };
   const [quickBoostInput, setQuickBoostInput] = useState('');
   const [quickMuteInput, setQuickMuteInput] = useState('');
-  const [titleTranslations, setTitleTranslations] = useState<Record<string, string>>({});
+  const [titleTranslations, setTitleTranslations] = useState<Record<string, string>>(
+    () => cachedTitleTranslations,
+  );
   const [translatingTitles, setTranslatingTitles] = useState(false);
-  const titleTranslationsRef = useRef<Record<string, string>>({});
+  const titleTranslationsRef = useRef<Record<string, string>>(cachedTitleTranslations);
   const titleTranslatingRef = useRef(false);
   const [actionToast, setActionToast] = useState<{
     message: string;
@@ -367,9 +485,11 @@ export function FeedPage() {
   useEffect(() => {
     let alive = true;
     void defaultWorkspaceRepository.loadWorkspaces().then((snap) => {
+      cachedWorkspacesSnap = snap;
       if (alive) setWorkspacesSnap(snap);
     });
     const unsubWs = subscribeWorkspaceChanges((snap) => {
+      cachedWorkspacesSnap = snap;
       if (alive) setWorkspacesSnap(snap);
     });
     const unsubActive = subscribeActiveWorkspaceChanges((nextId) => {
@@ -382,23 +502,53 @@ export function FeedPage() {
     };
   }, []);
 
-  // Restore saved Feed view state cleanly whenever switching workspaces
+  // Restore saved Feed view state & scroll memory cleanly whenever switching workspaces
   useEffect(() => {
     if (prevWorkspaceIdRef.current === activeWorkspaceId) return;
+    const outgoingWsId = prevWorkspaceIdRef.current;
+    // Save outgoing workspace scroll & filters before switching
+    if (typeof window !== 'undefined') {
+      const outgoingY = Math.max(0, Math.round(window.scrollY));
+      const prevSnap = memoryReturnSnapshots.get(outgoingWsId);
+      saveFeedReturnSnapshot(outgoingWsId, {
+        scrollY: outgoingY,
+        visibleCount: liveReturnStateRef.current.visibleCount,
+        searchQuery: liveReturnStateRef.current.searchQuery,
+        clinicalFilter: liveReturnStateRef.current.clinicalFilter,
+        repoFilter: liveReturnStateRef.current.repoFilter,
+        lastPaperId: prevSnap?.lastPaperId ?? '',
+        lastPaperOffsetTop: prevSnap?.lastPaperOffsetTop ?? null,
+        savedAt: Date.now(),
+      });
+    }
     prevWorkspaceIdRef.current = activeWorkspaceId;
     const nextSaved = loadSavedFeedViewState(activeWorkspaceId);
+    const nextReturn = loadFeedReturnSnapshot(activeWorkspaceId);
     setActiveTab(nextSaved.activeTab);
     setSelectedType(nextSaved.selectedType);
     setSelectedTag(nextSaved.selectedTag);
     setUnreadOnly(nextSaved.unreadOnly);
     setFocusTopicId(nextSaved.focusTopicId);
     setSavedDate(nextSaved.selectedDate);
-    setSearchQuery('');
+    setSearchQuery(nextReturn?.searchQuery ?? '');
+    setVisibleCount(nextReturn?.visibleCount ?? PAGE_SIZE);
+    skipNextVisibleResetRef.current = true;
+    setTagDrawerOpen(false);
     setDailyPapers(null);
     setSyncNotice(null);
     setRevealHiddenMuted(false);
-    setClinicalFilter('all');
-    setRepoFilter('all');
+    setClinicalFilter(nextReturn?.clinicalFilter ?? 'all');
+    setRepoFilter(nextReturn?.repoFilter ?? 'all');
+    setStudioProfile(cachedStudioProfileByWorkspace.get(activeWorkspaceId) ?? null);
+    pendingScrollRestoreRef.current =
+      nextReturn && (nextReturn.scrollY > 0 || Boolean(nextReturn.lastPaperId))
+        ? {
+            scrollY: nextReturn.scrollY,
+            lastPaperId: nextReturn.lastPaperId,
+            lastPaperOffsetTop: nextReturn.lastPaperOffsetTop,
+          }
+        : { scrollY: 0, lastPaperId: '', lastPaperOffsetTop: null };
+    lastLiveScrollYRef.current = nextReturn?.scrollY ?? 0;
     setViewOwnerWorkspaceId(activeWorkspaceId);
     if (searchParams.has('date')) {
       const nextParams = new URLSearchParams(searchParams);
@@ -430,7 +580,7 @@ export function FeedPage() {
   const translateFeedTitles = prefs.translateFeedTitles ?? true;
 
   const [labExtensions, setLabExtensions] = useState<LabExtensionRecord[]>([]);
-  const [labBannerCollapsed, setLabBannerCollapsed] = useState(false);
+  const [labBannerCollapsed, setLabBannerCollapsed] = useState(true);
 
   // Load Research Studio profile (sources + topics), reading queue, and Experimental Lab extensions for active workspace
   useEffect(() => {
@@ -441,6 +591,7 @@ export function FeedPage() {
       setReadingStatusMap(next);
     };
     void defaultStudioRepository.loadProfile().then((snap) => {
+      cachedStudioProfileByWorkspace.set(activeWorkspaceId, snap);
       if (active) setStudioProfile(snap);
     });
     void defaultReadingRepository.loadReading().then((snap) => {
@@ -450,6 +601,8 @@ export function FeedPage() {
       if (active) setLabExtensions(snap.extensions);
     });
     const unsub = subscribeStudioProfileChanges((snap, wsId) => {
+      const targetWs = wsId ?? activeWorkspaceIdRef.current;
+      cachedStudioProfileByWorkspace.set(targetWs, snap);
       if (active && (!wsId || wsId === activeWorkspaceIdRef.current)) {
         setStudioProfile(snap);
       }
@@ -480,6 +633,7 @@ export function FeedPage() {
     void getPaperTranslations('__feed_titles__').then((cached) => {
       if (!active) return;
       const clean = sanitizeTranslationMap(cached);
+      cachedTitleTranslations = clean;
       titleTranslationsRef.current = clean;
       setTitleTranslations(clean);
     });
@@ -519,6 +673,59 @@ export function FeedPage() {
     setActionToast({ message, undo });
     toastTimerRef.current = setTimeout(() => setActionToast(null), 3500);
   }, []);
+
+  const handleToggleLabExtension = useCallback(
+    async (ext: LabExtensionRecord, enabled: boolean) => {
+      const res = await defaultLabRepository.execute({
+        type: 'toggle_extension',
+        id: ext.id,
+        enabled,
+      });
+      if (res.ok) {
+        setLabExtensions(res.value.snapshot.extensions);
+        const undoPatch = res.value.undoPatch;
+        showQuickToast(
+          enabled ? `已启用实验扩展「${ext.name}」` : `已停用实验扩展「${ext.name}」`,
+          async () => {
+            const undone = await defaultLabRepository.undo(undoPatch);
+            if (undone.ok) setLabExtensions(undone.value.extensions);
+          },
+        );
+      }
+    },
+    [showQuickToast],
+  );
+
+  const handleDisableAllFeedLab = useCallback(
+    async (targets: LabExtensionRecord[]) => {
+      if (targets.length === 0) return;
+      let disabledCount = 0;
+      for (const ext of targets) {
+        const res = await defaultLabRepository.execute({
+          type: 'toggle_extension',
+          id: ext.id,
+          enabled: false,
+        });
+        if (res.ok) disabledCount += 1;
+      }
+      const latest = await defaultLabRepository.loadLab();
+      setLabExtensions(latest.extensions);
+      if (disabledCount > 0) {
+        showQuickToast(`已停用 ${disabledCount} 项实验扩展`, async () => {
+          for (const ext of targets) {
+            await defaultLabRepository.execute({
+              type: 'toggle_extension',
+              id: ext.id,
+              enabled: true,
+            });
+          }
+          const restored = await defaultLabRepository.loadLab();
+          setLabExtensions(restored.extensions);
+        });
+      }
+    },
+    [showQuickToast],
+  );
 
   const handleToggleRead = useCallback(
     (paper: IndexPaperSummary, nextRead: boolean) => {
@@ -573,7 +780,40 @@ export function FeedPage() {
 
   const handleOpenPaper = useCallback(
     (paperId: string) => {
-      navigate(`/paper/${paperId}`);
+      const scrollY =
+        typeof window !== 'undefined'
+          ? Math.max(0, Math.round(window.scrollY))
+          : 0;
+      let lastPaperOffsetTop: number | null = null;
+      if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+        const cardEl = document.querySelector<HTMLElement>(
+          `[data-paper-id="${escapeAttrValue(paperId)}"]`,
+        );
+        if (cardEl) {
+          const rect = cardEl.getBoundingClientRect();
+          if (
+            Number.isFinite(rect.top) &&
+            rect.top >= -400 &&
+            rect.top <= window.innerHeight + 200
+          ) {
+            lastPaperOffsetTop = Math.round(rect.top);
+          }
+        }
+      }
+      const now = Date.now();
+      lastExplicitSaveAtRef.current = now;
+      lastLiveScrollYRef.current = scrollY;
+      saveFeedReturnSnapshot(activeWorkspaceIdRef.current, {
+        scrollY,
+        visibleCount: liveReturnStateRef.current.visibleCount,
+        searchQuery: liveReturnStateRef.current.searchQuery,
+        clinicalFilter: liveReturnStateRef.current.clinicalFilter,
+        repoFilter: liveReturnStateRef.current.repoFilter,
+        lastPaperId: paperId,
+        lastPaperOffsetTop,
+        savedAt: now,
+      });
+      navigate(`/paper/${encodeURIComponent(paperId)}`);
     },
     [navigate],
   );
@@ -583,7 +823,13 @@ export function FeedPage() {
   }, []);
 
   const handleTagClickCard = useCallback((tag: string) => {
-    setSelectedTag(tag);
+    setSelectedTag((prev) =>
+      normalizeFeedTagKey(prev) === normalizeFeedTagKey(tag) ? '全部' : tag,
+    );
+    setTagDrawerOpen(false);
+    if (typeof window !== 'undefined' && window.scrollY > 180) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, []);
 
   // Report Feed viewport context to the single unified Agent
@@ -625,10 +871,38 @@ export function FeedPage() {
     });
   }, [searchParams, setSearchParams]);
 
-  // Cleanup quick toast timer on unmount
+  // Track live scrollY passively (zero React re-renders) and persist return snapshot on unmount/pagehide
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onScroll = () => {
+      // Ignore synthetic scroll resets while our restore guard is actively positioning the viewport
+      if (isRestoringScrollRef.current || (pendingScrollRestoreRef.current !== null && window.scrollY === 0)) {
+        return;
+      }
+      lastLiveScrollYRef.current = Math.max(0, Math.round(window.scrollY));
+    };
+    const persistCurrentSnapshot = () => {
+      // Do not overwrite an explicit card-anchored snapshot just saved by handleOpenPaper()
+      if (Date.now() - lastExplicitSaveAtRef.current < 400) return;
+      const scrollY = Math.max(0, Math.round(lastLiveScrollYRef.current));
+      saveFeedReturnSnapshot(activeWorkspaceIdRef.current, {
+        scrollY,
+        visibleCount: liveReturnStateRef.current.visibleCount,
+        searchQuery: liveReturnStateRef.current.searchQuery,
+        clinicalFilter: liveReturnStateRef.current.clinicalFilter,
+        repoFilter: liveReturnStateRef.current.repoFilter,
+        lastPaperId: '',
+        lastPaperOffsetTop: null,
+        savedAt: Date.now(),
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pagehide', persistCurrentSnapshot);
     return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', persistCurrentSnapshot);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      persistCurrentSnapshot();
     };
   }, []);
 
@@ -747,10 +1021,17 @@ export function FeedPage() {
   );
 
   const loadManifest = async (force = false, wsId = activeWorkspaceIdRef.current) => {
-    setLoading(true);
+    const hasWarmCache = !force && cachedManifestByWorkspace.has(wsId);
+    if (!hasWarmCache) {
+      setLoading(true);
+    } else if (wsId === activeWorkspaceIdRef.current) {
+      setManifest(cachedManifestByWorkspace.get(wsId) ?? null);
+      setLoading(false);
+    }
     setError(null);
     try {
       const data = await fetchIndexManifest(force, wsId);
+      cachedManifestByWorkspace.set(wsId, data);
       if (wsId === activeWorkspaceIdRef.current) {
         setManifest(data);
       }
@@ -860,19 +1141,30 @@ export function FeedPage() {
   };
 
   useEffect(() => {
+    if (skipNextVisibleResetRef.current) {
+      skipNextVisibleResetRef.current = false;
+      return;
+    }
     setVisibleCount(PAGE_SIZE);
   }, [activeTab, selectedDate, selectedTag, searchQuery, unreadOnly]);
 
   useEffect(() => {
     if (activeTab !== 'today' || !selectedDate) return;
     let mounted = true;
+    const cacheKey = `${activeWorkspaceId}::${selectedDate}`;
+    const warmDaily = cachedDailyByKey.get(cacheKey);
+    if (warmDaily) {
+      setDailyPapers(warmDaily);
+    }
     fetchDailyBundle(selectedDate, false, activeWorkspaceId)
       .then((bundle) => {
         if (!mounted) return;
-        setDailyPapers(bundle.papers.map(paperToSummary));
+        const summaries = bundle.papers.map(paperToSummary);
+        cachedDailyByKey.set(cacheKey, summaries);
+        setDailyPapers(summaries);
       })
       .catch(() => {
-        if (mounted) setDailyPapers(null);
+        if (mounted && !warmDaily) setDailyPapers(null);
       });
     return () => {
       mounted = false;
@@ -1217,23 +1509,53 @@ export function FeedPage() {
     [focusTopicId, studioProfile],
   );
 
-  const availableTags = useMemo(() => {
-    const counts = new Map<string, number>();
-    const source = manifest?.recent_papers ?? [];
-    for (const p of source) {
-      for (const tag of p.tags) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  const preTagScopePapers = useMemo(() => {
+    return baseList.filter((paper) => {
+      if (selectedType !== 'all' && (paper.item_type ?? 'paper') !== selectedType) {
+        return false;
       }
-    }
-    const top = [...counts.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, 12)
-      .map(([tag]) => tag);
-    if (selectedTag !== '全部' && !top.includes(selectedTag)) {
-      top.unshift(selectedTag);
-    }
-    return ['全部', ...top];
-  }, [manifest, selectedTag]);
+      if (activePack.cardSchema === 'clinical_ebm' && clinicalFilter !== 'all') {
+        const design = paper.clinical_card?.study_design;
+        if (clinicalFilter === 'rct_meta' && design !== 'rct' && design !== 'meta_analysis') {
+          return false;
+        }
+        if (clinicalFilter === 'guideline' && design !== 'guideline') return false;
+        if (clinicalFilter === 'oa' && !paper.open_access) return false;
+        if (clinicalFilter === 'preprint' && design !== 'preprint') return false;
+        if (clinicalFilter === 'basic' && design !== 'basic_science') return false;
+      }
+      if (activePack.cardSchema === 'repo_intel' && repoFilter !== 'all') {
+        const cat = paper.repo_card?.category;
+        if (repoFilter === 'trending' && !(paper.repo_card?.stars_delta && paper.repo_card.stars_delta > 0)) {
+          return false;
+        }
+        if (repoFilter !== 'trending' && cat !== repoFilter) {
+          return false;
+        }
+      }
+      if (unreadOnly && readMap.get(paper.id)?.isRead) {
+        return false;
+      }
+      return true;
+    });
+  }, [baseList, selectedType, activePack.cardSchema, clinicalFilter, repoFilter, unreadOnly, readMap]);
+
+  const boostTagKeywords = useMemo(() => {
+    if (!studioProfile) return [] as string[];
+    return studioProfile.topics
+      .filter((topic) => topic.polarity === 'boost' && topic.deletedAt === null)
+      .flatMap((topic) => [topic.label, ...topic.keywords]);
+  }, [studioProfile]);
+
+  const organizedTags = useMemo(
+    () =>
+      buildOrganizedFeedTags(preTagScopePapers, {
+        selectedTag,
+        boostKeywords: boostTagKeywords,
+        limit: 24,
+      }),
+    [preTagScopePapers, selectedTag, boostTagKeywords],
+  );
 
   const typeCounts = useMemo(() => {
     const counts: Record<'all' | IntelItemType, number> = {
@@ -1265,33 +1587,8 @@ export function FeedPage() {
   const filteredPapers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const searchTerms = q ? q.split(/\s+/).filter(Boolean) : null;
-    return baseList.filter((paper) => {
-      if (selectedType !== 'all' && (paper.item_type ?? 'paper') !== selectedType) {
-        return false;
-      }
-      if (activePack.cardSchema === 'clinical_ebm' && clinicalFilter !== 'all') {
-        const design = paper.clinical_card?.study_design;
-        if (clinicalFilter === 'rct_meta' && design !== 'rct' && design !== 'meta_analysis') {
-          return false;
-        }
-        if (clinicalFilter === 'guideline' && design !== 'guideline') return false;
-        if (clinicalFilter === 'oa' && !paper.open_access) return false;
-        if (clinicalFilter === 'preprint' && design !== 'preprint') return false;
-        if (clinicalFilter === 'basic' && design !== 'basic_science') return false;
-      }
-      if (activePack.cardSchema === 'repo_intel' && repoFilter !== 'all') {
-        const cat = paper.repo_card?.category;
-        if (repoFilter === 'trending' && !(paper.repo_card?.stars_delta && paper.repo_card.stars_delta > 0)) {
-          return false;
-        }
-        if (repoFilter !== 'trending' && cat !== repoFilter) {
-          return false;
-        }
-      }
-      if (selectedTag !== '全部' && !paper.tags.includes(selectedTag)) {
-        return false;
-      }
-      if (unreadOnly && readMap.get(paper.id)?.isRead) {
+    return preTagScopePapers.filter((paper) => {
+      if (!paperMatchesSelectedTag(paper, selectedTag)) {
         return false;
       }
       if (!searchTerms) return true;
@@ -1301,12 +1598,97 @@ export function FeedPage() {
       }
       return matchesSearch(paper, searchQuery);
     });
-  }, [baseList, searchHaystackById, selectedType, activePack.cardSchema, clinicalFilter, repoFilter, selectedTag, searchQuery, unreadOnly, readMap]);
+  }, [preTagScopePapers, searchHaystackById, selectedTag, searchQuery]);
 
   const pagedPapers = useMemo(
     () => filteredPapers.slice(0, visibleCount),
     [filteredPapers, visibleCount],
   );
+
+  // Restore exact card-anchored scroll position synchronously before paint with a short settle guard
+  // (resists Chromium WebView popstate scroll resets & async layout shifts, while canceling instantly on user touch)
+  useLayoutEffect(() => {
+    const pending = pendingScrollRestoreRef.current;
+    if (!pending || loading || pagedPapers.length === 0) return;
+    if (typeof window === 'undefined') return;
+
+    let cancelled = false;
+    let raf1 = 0;
+    let raf2 = 0;
+    const timers: Array<ReturnType<typeof setTimeout>> = [];
+
+    const detachGuards = () => {
+      if (cancelled) return;
+      cancelled = true;
+      isRestoringScrollRef.current = false;
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      for (const id of timers) clearTimeout(id);
+      window.removeEventListener('touchstart', finishRestore);
+      window.removeEventListener('pointerdown', finishRestore);
+      window.removeEventListener('wheel', finishRestore);
+      window.removeEventListener('keydown', finishRestore);
+    };
+
+    const finishRestore = () => {
+      pendingScrollRestoreRef.current = null;
+      detachGuards();
+    };
+
+    const applyExactScroll = () => {
+      if (cancelled) return;
+      isRestoringScrollRef.current = true;
+      let targetY = pending.scrollY;
+      if (pending.lastPaperId && pending.lastPaperOffsetTop !== null) {
+        const cardEl = document.querySelector<HTMLElement>(
+          `[data-paper-id="${escapeAttrValue(pending.lastPaperId)}"]`,
+        );
+        if (cardEl) {
+          const cardDocTop = cardEl.getBoundingClientRect().top + window.scrollY;
+          const anchored = Math.round(cardDocTop - pending.lastPaperOffsetTop);
+          if (Number.isFinite(anchored) && anchored >= 0) {
+            targetY = anchored;
+          }
+        }
+      }
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight,
+      );
+      const clamped = Math.max(0, Math.min(targetY, maxScroll));
+      window.scrollTo(0, clamped);
+      lastLiveScrollYRef.current = clamped;
+    };
+
+    window.addEventListener('touchstart', finishRestore, { passive: true });
+    window.addEventListener('pointerdown', finishRestore, { passive: true });
+    window.addEventListener('wheel', finishRestore, { passive: true });
+    window.addEventListener('keydown', finishRestore, { passive: true });
+
+    // Frame 0 synchronous restore before first paint
+    applyExactScroll();
+    // Re-apply across next 2 animation frames + 120ms/260ms settle checkpoints in case WebView popstate
+    // or content-visibility/Dexie async updates shift card heights right after mount.
+    raf1 = window.requestAnimationFrame(() => {
+      applyExactScroll();
+      raf2 = window.requestAnimationFrame(() => {
+        applyExactScroll();
+      });
+    });
+    timers.push(setTimeout(applyExactScroll, 120));
+    timers.push(
+      setTimeout(() => {
+        applyExactScroll();
+        finishRestore();
+      }, 280),
+    );
+
+    return () => {
+      // WHY: Only detach timers/listeners on effect re-run (e.g. pagedPapers.length changing from 5->20)
+      // without clearing pendingScrollRestoreRef, so the re-run still completes exact scroll restoration!
+      detachGuards();
+    };
+  }, [loading, pagedPapers.length, activeWorkspaceId]);
   const remainingCount = Math.max(0, filteredPapers.length - pagedPapers.length);
 
   const pagedPapersRef = useRef<IndexPaperSummary[]>(pagedPapers);
@@ -1365,6 +1747,7 @@ export function FeedPage() {
             if (entries.length > 0) {
               await savePaperTranslations('__feed_titles__', entries);
               const merged = { ...titleTranslationsRef.current, ...res };
+              cachedTitleTranslations = merged;
               titleTranslationsRef.current = merged;
               setTitleTranslations(merged);
             }
@@ -1531,13 +1914,13 @@ export function FeedPage() {
       {smartImportOpen && (
         <div
           data-testid="smart-import-modal"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3"
+          className="sp-backdrop-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] p-3"
           onClick={() => {
             if (!smartImporting) setSmartImportOpen(false);
           }}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 shadow-xl space-y-3"
+            className="sp-modal-pop w-full max-w-lg rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 shadow-2xl space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
@@ -1707,9 +2090,17 @@ export function FeedPage() {
       )}
 
       {/* Tactical HUD Sticky Header (solid opaque surface avoids Android WebView per-frame backdrop-blur GPU stalls) */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
-        {/* Top Glowing Accent Strip */}
-        <div className="h-[2px] w-full bg-gradient-to-r from-[var(--accent)] via-[var(--accent-secondary)] to-transparent" />
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
+        {/* Top Luminous Discipline Accent Strip */}
+        <div
+          className={`h-[2.5px] w-full transition-colors duration-300 ${
+            activePack.id === 'medicine'
+              ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-transparent'
+              : activePack.id === 'github-radar'
+                ? 'bg-gradient-to-r from-violet-400 via-fuchsia-400 to-transparent'
+                : 'bg-gradient-to-r from-[var(--accent)] via-[var(--accent-secondary)] to-transparent'
+          }`}
+        />
 
         <div className="mx-auto max-w-2xl px-3 pt-2.5 pb-2 space-y-2">
           {/* Row 1: Classic Direct Navigation Header (no bottom tab bar) */}
@@ -2008,26 +2399,23 @@ export function FeedPage() {
 
               {/* 1-Tap Mute Noisy Tags + Inline Boost/Mute Controls */}
               <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--surface)]/80 p-2.5">
-                {availableTags.filter((t) => t !== '全部').length > 0 && (
+                {organizedTags.length > 0 && (
                   <div className="space-y-1">
                     <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                      不想看哪类？点一下直接屏蔽：
+                      {t('不想看哪类？点一下直接屏蔽：', 'Mute noisy tags in 1 tap:')}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {availableTags
-                        .filter((t) => t !== '全部')
-                        .slice(0, 8)
-                        .map((tag) => (
-                          <button
-                            key={tag}
-                            type="button"
-                            onClick={() => void handleQuickMuteTopic(tag)}
-                            className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/8 px-2 py-0.5 text-[10.5px] font-medium text-rose-600 hover:bg-rose-500/15"
-                          >
-                            <Ban className="w-2.5 h-2.5" />
-                            <span>不看 #{tag}</span>
-                          </button>
-                        ))}
+                      {organizedTags.slice(0, 8).map((tagItem) => (
+                        <button
+                          key={tagItem.key}
+                          type="button"
+                          onClick={() => void handleQuickMuteTopic(tagItem.label, tagItem.variants)}
+                          className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/8 px-2 py-0.5 text-[10.5px] font-medium text-rose-600 hover:bg-rose-500/15 sp-press"
+                        >
+                          <Ban className="w-2.5 h-2.5" />
+                          <span>{t(`不看 #${tagItem.label}`, `Mute #${tagItem.label}`)}</span>
+                        </button>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -2441,7 +2829,7 @@ export function FeedPage() {
                     hapticTap(6);
                     setActiveTab(tab.id);
                   }}
-                  className={`rounded-md px-1.5 py-1 transition-colors whitespace-nowrap tabular-nums ${
+                  className={`rounded-md px-1.5 py-1 sp-press whitespace-nowrap tabular-nums ${
                     activeTab === tab.id
                       ? 'bg-[var(--accent)] text-[#05101a] font-bold shadow-xs'
                       : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -2498,34 +2886,139 @@ export function FeedPage() {
             </button>
           </div>
 
-          {/* Tactical Tag Filter Chips */}
-          <div
-            data-testid="tag-chip-list"
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
-          >
-            {availableTags.map((tag) => {
-              const active = selectedTag === tag;
-              return (
+          {/* Organized Tag Bar: Pinned ALL + active chip (tap again to clear) + live counts + expandable 2D tag grid */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                data-testid="tag-chip"
+                data-tag="全部"
+                aria-pressed={selectedTag === '全部'}
+                onClick={() => {
+                  hapticTap(6);
+                  setSelectedTag('全部');
+                  setTagDrawerOpen(false);
+                }}
+                className={`shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold border sp-press ${
+                  selectedTag === '全部'
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--btn-accent-text)] shadow-xs'
+                    : 'border-[var(--border)] bg-[var(--surface-muted)]/60 text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                }`}
+              >
+                <span>ALL</span>
+                <span className="text-[9.5px] opacity-80 tabular-nums">{preTagScopePapers.length}</span>
+              </button>
+
+              <div
+                data-testid="tag-chip-list"
+                className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+              >
+                {organizedTags.map((tagItem) => {
+                  const active =
+                    selectedTag !== '全部' &&
+                    normalizeFeedTagKey(selectedTag) === tagItem.key;
+                  return (
+                    <button
+                      key={tagItem.key}
+                      type="button"
+                      data-testid="tag-chip"
+                      data-tag={tagItem.label}
+                      aria-pressed={active}
+                      onClick={() => {
+                        hapticTap(6);
+                        setSelectedTag(active ? '全部' : tagItem.label);
+                      }}
+                      className={`shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold border sp-press ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                          : 'border-[var(--border)] bg-[var(--surface-muted)]/40 text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {tagItem.pinned && <span className="text-[9.5px] text-[var(--accent)]">★</span>}
+                      <span>#{tagItem.label}</span>
+                      <span className="text-[9.5px] opacity-70 tabular-nums">{tagItem.count}</span>
+                      {active && <X className="w-2.5 h-2.5 ml-0.5 opacity-85" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {organizedTags.length > 4 && (
                 <button
-                  key={tag}
                   type="button"
-                  data-testid="tag-chip"
-                  data-tag={tag}
-                  aria-pressed={active}
+                  data-testid="tag-drawer-toggle"
+                  aria-expanded={tagDrawerOpen}
                   onClick={() => {
                     hapticTap(6);
-                    setSelectedTag(tag);
+                    setTagDrawerOpen((v) => !v);
                   }}
-                  className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold transition-colors border ${
-                    active
+                  title={t('展开全部标签快速切换', 'Expand all tags')}
+                  className={`shrink-0 inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold sp-press ${
+                    tagDrawerOpen
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                      : 'border-[var(--border)] bg-[var(--surface-muted)]/40 text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                      : 'border-[var(--border)] bg-[var(--surface-muted)]/60 text-[var(--text-secondary)] hover:border-[var(--accent)]'
                   }`}
                 >
-                  {tag === '全部' ? 'ALL' : `#${tag}`}
+                  <Tag className="w-3 h-3" />
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform duration-150 ${tagDrawerOpen ? 'rotate-180' : ''}`}
+                  />
                 </button>
-              );
-            })}
+              )}
+            </div>
+
+            {tagDrawerOpen && (
+              <div
+                data-testid="tag-drawer-panel"
+                className="sp-panel-expand rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-2.5 shadow-lg space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)]">
+                  <span className="font-semibold text-[var(--text-secondary)]">
+                    {t(`当前频道标签（${organizedTags.length} 个）· 点选即切换`, `Channel Tags (${organizedTags.length}) · Tap to switch`)}
+                  </span>
+                  {selectedTag !== '全部' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticTap(6);
+                        setSelectedTag('全部');
+                        setTagDrawerOpen(false);
+                      }}
+                      className="text-[var(--accent-text)] font-semibold hover:underline"
+                    >
+                      {t('清空已选', 'Clear')}
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
+                  {organizedTags.map((tagItem) => {
+                    const active =
+                      selectedTag !== '全部' &&
+                      normalizeFeedTagKey(selectedTag) === tagItem.key;
+                    return (
+                      <button
+                        key={`grid-${tagItem.key}`}
+                        type="button"
+                        onClick={() => {
+                          hapticTap(6);
+                          setSelectedTag(active ? '全部' : tagItem.label);
+                          setTagDrawerOpen(false);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-mono font-semibold sp-press ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--btn-accent-text)]'
+                            : 'border-[var(--border)] bg-[var(--surface-muted)]/55 text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {tagItem.pinned && <span>★</span>}
+                        <span>#{tagItem.label}</span>
+                        <span className="text-[9.5px] opacity-75 tabular-nums">{tagItem.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {activeFocusTopic && (
@@ -2610,59 +3103,125 @@ export function FeedPage() {
 
       {/* Main Mission Feed */}
       <main className="mx-auto max-w-2xl px-3 pt-3 pb-10">
-        {(pinnedFeedWidgets.length > 0 || activeLabRules.length > 0) && (
-          <div
-            data-testid="feed-lab-slot"
-            className="mb-3 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/8 p-2.5 space-y-2"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => setLabBannerCollapsed((v) => !v)}
-                className="font-semibold text-[var(--accent-text)] flex items-center gap-1.5"
-              >
-                <span>🧪 实验扩展生效中</span>
-                {activeLabRules.length > 0 && (
-                  <span className="rounded bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10px]">
-                    {activeLabRules.length} 条排序规则
-                  </span>
-                )}
-                {pinnedFeedWidgets.length > 0 && (
-                  <span className="rounded bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10px]">
-                    {pinnedFeedWidgets.length} 个视图
-                  </span>
-                )}
-              </button>
-              <Link
-                to="/studio?tab=lab"
-                className="text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)]"
-              >
-                管理
-              </Link>
-            </div>
-            {!labBannerCollapsed &&
-              pinnedFeedWidgets.map((widget) => {
-                if (widget.payload.kind !== 'view_widget') return null;
-                const blocks = evaluateViewWidgetBlocks(manifest?.recent_papers ?? [], widget.payload);
-                if (blocks.length === 0) return null;
-                return (
-                  <DeclarativeUiRenderer
-                    key={widget.id}
-                    blocks={blocks}
-                    compact
-                    onOpenPaper={(paperId) => navigate(`/paper/${encodeURIComponent(paperId)}`)}
+        {(pinnedFeedWidgets.length > 0 || activeLabRules.length > 0) && (() => {
+          const allBannerLabItems: LabExtensionRecord[] = [
+            ...activeLabRules,
+            ...pinnedFeedWidgets.filter((w) => !activeLabRules.some((r) => r.id === w.id)),
+          ];
+          return (
+            <div
+              data-testid="feed-lab-slot"
+              className="mb-3 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/8 p-2.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  data-testid="feed-lab-toggle-btn"
+                  aria-expanded={!labBannerCollapsed}
+                  onClick={() => setLabBannerCollapsed((v) => !v)}
+                  className="flex-1 min-w-0 py-1 text-left font-semibold text-[var(--accent-text)] flex items-center gap-1.5 flex-wrap active:opacity-80"
+                >
+                  <span>🧪 实验扩展生效中</span>
+                  {activeLabRules.length > 0 && (
+                    <span className="rounded bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10px]">
+                      {activeLabRules.length} 条规则
+                    </span>
+                  )}
+                  {pinnedFeedWidgets.length > 0 && (
+                    <span className="rounded bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10px]">
+                      {pinnedFeedWidgets.length} 个视图
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                      labBannerCollapsed ? '' : 'rotate-180'
+                    }`}
                   />
-                );
-              })}
-          </div>
-        )}
+                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="feed-lab-manage-btn"
+                    onClick={() => navigate('/studio?tab=lab')}
+                    className="sp-press rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+                  >
+                    管理
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="feed-lab-disable-all-btn"
+                    onClick={() => void handleDisableAllFeedLab(allBannerLabItems)}
+                    className="sp-press inline-flex items-center gap-0.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-600 dark:text-rose-300"
+                    title="停用当前生效的实验扩展"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>停用</span>
+                  </button>
+                </div>
+              </div>
+              {!labBannerCollapsed && (
+                <div className="space-y-2 pt-1.5 border-t border-[var(--accent)]/20">
+                  <div className="space-y-1.5">
+                    {allBannerLabItems.map((ext) => (
+                      <div
+                        key={ext.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11.5px]"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[var(--text)] truncate">{ext.name}</div>
+                          {ext.description && (
+                            <div className="text-[10.5px] text-[var(--text-muted)] truncate">
+                              {ext.description}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleLabExtension(ext, false)}
+                          className="sp-press shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-[10.5px] font-semibold text-[var(--text-secondary)] hover:border-rose-500/40 hover:text-rose-500"
+                        >
+                          停用
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  {pinnedFeedWidgets.map((widget) => {
+                    if (widget.payload.kind !== 'view_widget') return null;
+                    const blocks = evaluateViewWidgetBlocks(manifest?.recent_papers ?? [], widget.payload);
+                    if (blocks.length === 0) return null;
+                    return (
+                      <DeclarativeUiRenderer
+                        key={widget.id}
+                        blocks={blocks}
+                        compact
+                        onOpenPaper={(paperId) => navigate(`/paper/${encodeURIComponent(paperId)}`)}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
         {loading ? (
           <div className="space-y-2.5">
-            {[1, 2, 3].map((i) => (
+            {[1, 2, 3, 4].map((i) => (
               <div
                 key={i}
-                className="h-32 rounded-xl border border-[var(--border)] bg-[var(--surface)] animate-pulse"
-              />
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 space-y-2.5"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="h-4 w-16 rounded sp-skeleton" />
+                  <div className="h-4 w-12 rounded sp-skeleton" />
+                  <div className="h-4 w-20 rounded sp-skeleton" />
+                </div>
+                <div className="h-4 w-11/12 rounded sp-skeleton" />
+                <div className="h-3.5 w-3/4 rounded sp-skeleton" />
+                <div className="flex items-center gap-1.5 pt-1">
+                  <div className="h-4 w-14 rounded sp-skeleton" />
+                  <div className="h-4 w-16 rounded sp-skeleton" />
+                </div>
+              </div>
             ))}
           </div>
         ) : error ? (
@@ -2746,12 +3305,13 @@ export function FeedPage() {
           </div>
         ) : (
           <div data-testid="paper-list" className="space-y-2.5">
-            {pagedPapers.map((paper) => {
+            {pagedPapers.map((paper, idx) => {
               const readState = readMap.get(paper.id);
               const evaluated = evalById.get(paper.id);
               return (
                 <PaperCard
                   key={paper.id}
+                  enterIndex={isReturningFromSnapshotRef.current ? undefined : idx}
                   paper={paper}
                   weightedScore={evaluated?.finalScore ?? scoreMap.get(paper.id)}
                   matchedTopics={evaluated?.matchedTopics}
@@ -2776,7 +3336,7 @@ export function FeedPage() {
                 type="button"
                 data-testid="feed-load-more-btn"
                 onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] py-2.5 text-xs font-mono font-bold text-[var(--accent-text)] hover:border-[var(--accent)] active:scale-[0.99] transition-colors"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] py-2.5 text-xs font-mono font-bold text-[var(--accent-text)] hover:border-[var(--accent)] sp-press"
               >
                 {t(`LOAD MORE INTEL · 剩余 ${remainingCount} 篇`, `LOAD MORE · ${remainingCount} remaining`)}
               </button>

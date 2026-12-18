@@ -60,7 +60,7 @@ export function ActionToast({
       role="status"
       aria-live="polite"
       data-testid={testId}
-      className={`animate-sp-toast fixed bottom-4 left-3 right-16 z-40 mx-auto max-w-md flex items-center gap-2 rounded-2xl border ${style.border} bg-[var(--surface-elevated)] px-3 py-2.5 text-xs shadow-lg`}
+      className={`animate-sp-toast fixed bottom-4 left-3 right-16 z-40 mx-auto max-w-md flex items-center gap-2 rounded-2xl border ${style.border} bg-[var(--surface-elevated)] px-3 py-2.5 text-xs shadow-xl`}
     >
       <span
         className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${style.iconBg} ${style.iconColor}`}

@@ -30,7 +30,7 @@ export function extractTocHeadings(markdown: string): TocHeading[] {
       continue;
     }
     if (inFence) continue;
-    const match = line.match(/^(#{2,3})\s+(.+?)\s*#*\s*$/);
+    const match = line.trim().match(/^(#{2,3})\s+(.+?)\s*#*\s*$/);
     if (!match) continue;
     const level = match[1].length as 2 | 3;
     const text = match[2].replace(/[`*_]/g, '').trim();

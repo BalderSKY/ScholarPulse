@@ -41,20 +41,6 @@ function createBuiltInWorkspaces(now = Date.now()): WorkspaceRecord[] {
       deletedAt: null,
     },
     {
-      id: 'medicine',
-      name: '医学循证科研',
-      discipline: 'medicine',
-      icon: 'stethoscope',
-      builtIn: true,
-      onboardingCompleted: false,
-      selectedSubfields: [],
-      rankingPreset: 'evidence_first',
-      permissionPolicy: createDefaultPermissionPolicy(),
-      createdAt: now + 1,
-      updatedAt: now + 1,
-      deletedAt: null,
-    },
-    {
       id: 'github-radar',
       name: 'GitHub 开源雷达',
       discipline: 'github-radar',
@@ -64,11 +50,38 @@ function createBuiltInWorkspaces(now = Date.now()): WorkspaceRecord[] {
       selectedSubfields: [],
       rankingPreset: 'balanced',
       permissionPolicy: createDefaultPermissionPolicy(),
+      createdAt: now + 1,
+      updatedAt: now + 1,
+      deletedAt: null,
+    },
+    {
+      id: 'medicine',
+      name: '医学循证科研',
+      discipline: 'medicine',
+      icon: 'stethoscope',
+      builtIn: true,
+      onboardingCompleted: false,
+      selectedSubfields: [],
+      rankingPreset: 'evidence_first',
+      permissionPolicy: createDefaultPermissionPolicy(),
       createdAt: now + 2,
       updatedAt: now + 2,
       deletedAt: null,
     },
   ];
+}
+
+// WHY: Enforce explicit built-in workspace order (AI/CS -> GitHub Radar -> Medicine)
+// even for existing installations whose IndexedDB rows still carry earlier createdAt values.
+const BUILT_IN_WORKSPACE_ORDER: Record<string, number> = {
+  'ai-cs': 0,
+  'github-radar': 1,
+  medicine: 2,
+};
+
+function workspaceSortRank(ws: WorkspaceRecord): number {
+  if (!ws.builtIn) return 100;
+  return BUILT_IN_WORKSPACE_ORDER[ws.id] ?? 50;
 }
 
 // ----------------------------------------------------------------------------
@@ -146,7 +159,7 @@ function notifyWorkspaceSnapshot(snapshot: WorkspaceSnapshot): void {
 function buildSnapshot(state: RawWorkspaceState, activeId = getActiveWorkspaceId()): WorkspaceSnapshot {
   const active = state.workspaces
     .filter((w) => w.deletedAt === null)
-    .sort((a, b) => Number(b.builtIn) - Number(a.builtIn) || a.createdAt - b.createdAt);
+    .sort((a, b) => workspaceSortRank(a) - workspaceSortRank(b) || a.createdAt - b.createdAt);
   const resolvedActive = active.some((w) => w.id === activeId)
     ? activeId
     : active[0]?.id ?? DEFAULT_WORKSPACE_ID;

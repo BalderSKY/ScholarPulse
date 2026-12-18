@@ -21,7 +21,7 @@ ScholarPulse turns daily **arXiv**, **PubMed**, and **GitHub** streams into a ca
 | What you see | What it lets you do |
 | --- | --- |
 | **Multi-Discipline Feed** | Switch isolated spaces (**AI / CS**, **Biomedical & Clinical**, **GitHub OSS Radar**, or custom), tune 5-factor ranking weights, mute noisy topics in one tap, and sync live updates. |
-| **Bilingual KaTeX Reader** | Toggle **Original / Bilingual / Chinese** from the header or bottom **Display** popover, switch engines (**Free NMT**, **DeepL**, or **BYOK LLM**), and keep formulas & code intact. |
+| **Bilingual KaTeX Reader** | Full-width equal-contrast **Original / Bilingual / Chinese** cards, instant 0ms TOC jump with preemptive 2-lane translation, and a unified 3-tab **Display** control center (**Free NMT**, **DeepL**, or **BYOK LLM**). |
 | **Prerequisite Knowledge Tree** | Reverse-engineer any paper or topic into a multi-depth prerequisite DAG, verify foundational papers, track mastery progress, and export SVG or Markdown outlines. |
 | **AI Agent & Skill Bubble Board** | Drag between floating orb, half-screen, and fullscreen; **long-press Send** to cast 19 skills (mindmaps, flowcharts, charts, SVG canvases, web image search, local search, UI control). |
 
@@ -36,8 +36,8 @@ ScholarPulse turns daily **arXiv**, **PubMed**, and **GitHub** streams into a ca
 </p>
 
 - **Paste almost anything**: arXiv links or IDs, DOIs, PubMed PMIDs / PMCIDs, OpenReview URLs, GitHub repositories, or local `.pdf` / `.tex` / `.md` / `.txt` / `.html` files.
-- **Open-access discovery first**: automatically probes HF Markdown, arXiv HTML/ar5iv, arXiv `.tar.gz` LaTeX source, Europe PMC JATS XML, and native PDF extraction (with ToUnicode CMap & Form XObject support).
-- **Clean translations, zero mojibake**: built-in keyless neural translation (Google NMT + MyMemory failover), optional DeepL (`:fx` free tier supported), or any OpenAI-compatible model — with UTF-8 / GZIP hardening and automatic filtering of corrupted cache entries.
+- **Configurable 11-source OA aggregation**: defaults to auto-best across Europe PMC, OpenAlex, Unpaywall, CORE v3, Semantic Scholar, arXiv/ar5iv/TeX, medRxiv/bioRxiv, ChinaXiv, PubScholar, NSFC-OR, and SinoMed — plus 1-tap in-app rendered DOM body & TOC extraction into native typography.
+- **Clean, fast translations**: batched keyless neural translation (`dict-chrome-ex` multi-endpoint failover + 429 cooldown + MyMemory fallback), optional DeepL (`:fx` free tier supported), or any OpenAI-compatible model — with 2-lane viewport-preemptive scheduling and automatic mojibake filtering.
 
 ---
 
@@ -47,7 +47,7 @@ ScholarPulse turns daily **arXiv**, **PubMed**, and **GitHub** streams into a ca
 
 ### Option 1 · Install Android APK (Recommended on Mobile)
 
-Download `ScholarPulse-v3.7.14.apk` from **[GitHub Releases](https://github.com/BalderSKY/ScholarPulse/releases/latest)** and install directly on Android 8.0+ (API 26+).
+Download `ScholarPulse-v3.7.29-release.apk` (release-signed v2+v3, non-debuggable, HTTPS-enforced) from **[GitHub Releases](https://github.com/BalderSKY/ScholarPulse/releases/latest)** and install directly on Android 8.0+ (API 26+).
 
 ### Option 2 · Open the Live Web PWA
 

@@ -17,6 +17,7 @@ import {
   importSourceFromInput,
   ingestPaperFullText,
   probeHtmlDocument,
+  type FullTextAggregatorId,
   type ImportedSourceResult,
   type IngestionOutcome,
 } from '../ingestion/index';
@@ -458,13 +459,18 @@ async function resolveLiveFullText(
   paper: PaperItem,
   signal?: AbortSignal,
   alternateUrl?: string,
+  preferredProvider?: FullTextAggregatorId,
 ): Promise<{
   markdown: string;
   contentSource: PaperItem['content_source'];
   upgraded: boolean;
   outcome: IngestionOutcome;
 }> {
-  const outcome = await ingestPaperFullText(paper, { signal, alternateUrl });
+  const outcome = await ingestPaperFullText(paper, {
+    signal,
+    alternateUrl,
+    preferredProvider,
+  });
   return {
     markdown: outcome.markdown,
     contentSource: outcome.contentSource,
@@ -538,13 +544,19 @@ export async function fetchPaperDetail(
   paperId: string,
   hintDate?: string,
   workspaceId?: string,
-  options?: { forceRefresh?: boolean; signal?: AbortSignal; alternateUrl?: string },
+  options?: {
+    forceRefresh?: boolean;
+    signal?: AbortSignal;
+    alternateUrl?: string;
+    preferredProvider?: FullTextAggregatorId;
+  },
 ): Promise<{ paper: PaperItem; markdown: string; ingestion?: IngestionOutcome }> {
   const wsId = workspaceId ?? getActiveWorkspaceId();
   const discipline = await resolveWorkspaceDiscipline(wsId);
   const forceRefresh = Boolean(options?.forceRefresh);
   const signal = options?.signal;
   const alternateUrl = options?.alternateUrl?.trim() || undefined;
+  const preferredProvider = options?.preferredProvider;
 
   // 1. Check IndexedDB cachedPapers first (live HF, biomedical live fetch & imported papers)
   const cached = await getCachedPaper(paperId);
@@ -572,7 +584,7 @@ export async function fetchPaperDetail(
       }
     }
 
-    const live = await resolveLiveFullText(cached.paper, signal, alternateUrl);
+    const live = await resolveLiveFullText(cached.paper, signal, alternateUrl, preferredProvider);
     if (signal?.aborted) {
       return {
         paper: cached.paper,
@@ -609,8 +621,8 @@ export async function fetchPaperDetail(
     const medSeed = await loadMedicalSeedManifest(false);
     const seedPaper = (medSeed.papers ?? []).find((p) => p.id === paperId);
     if (seedPaper) {
-      if (forceRefresh || alternateUrl) {
-        const live = await resolveLiveFullText(seedPaper, signal, alternateUrl);
+      if (forceRefresh || alternateUrl || preferredProvider) {
+        const live = await resolveLiveFullText(seedPaper, signal, alternateUrl, preferredProvider);
         if (live.upgraded) {
           const updatedPaper: PaperItem = {
             ...mergeIngestionDiscoveries(seedPaper, live.outcome),
@@ -629,6 +641,7 @@ export async function fetchPaperDetail(
           ]);
           return { paper: updatedPaper, markdown: live.markdown, ingestion: live.outcome };
         }
+        return { paper: seedPaper, markdown: live.markdown, ingestion: live.outcome };
       }
       try {
         const md = await fetchPaperMarkdown(seedPaper.content_path, forceRefresh);
@@ -645,8 +658,8 @@ export async function fetchPaperDetail(
     const ghSeed = await loadGitHubSeedManifest(false);
     const seedRepo = (ghSeed.papers ?? []).find((p) => p.id === paperId);
     if (seedRepo) {
-      if (forceRefresh || alternateUrl) {
-        const live = await resolveLiveFullText(seedRepo, signal, alternateUrl);
+      if (forceRefresh || alternateUrl || preferredProvider) {
+        const live = await resolveLiveFullText(seedRepo, signal, alternateUrl, preferredProvider);
         if (live.upgraded) {
           const updatedPaper: PaperItem = {
             ...mergeIngestionDiscoveries(seedRepo, live.outcome),
@@ -707,8 +720,8 @@ export async function fetchPaperDetail(
     throw new Error(`未找到编号为 ${paperId} 的论文数据`);
   }
 
-  if (forceRefresh || alternateUrl) {
-    const live = await resolveLiveFullText(matchedPaper, signal, alternateUrl);
+  if (forceRefresh || alternateUrl || preferredProvider) {
+    const live = await resolveLiveFullText(matchedPaper, signal, alternateUrl, preferredProvider);
     if (live.upgraded) {
       const updatedPaper: PaperItem = {
         ...mergeIngestionDiscoveries(matchedPaper, live.outcome),

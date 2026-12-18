@@ -15,6 +15,17 @@ export interface PaperPulseNativeBridge {
     body: string,
   ) => void;
   cancelLocalLlmRequest?: (reqId: string) => void;
+  /** Non-blocking async HTTP proxy on background Java thread pool (prevents WebView JS main-thread freezes). */
+  startAsyncHttpProxy?: (
+    reqId: string,
+    kind: 'post' | 'push',
+    method: string,
+    targetUrl: string,
+    contentType: string,
+    headersOrAuth: string,
+    body: string,
+  ) => void;
+  cancelAsyncHttpProxy?: (reqId: string) => void;
   proxyPost?: (targetUrl: string, contentType: string, authHeader: string, body: string) => string;
   /** SSRF-hardened HTTPS push/webhook relay for user-configured personal channels (ntfy/Bark/Feishu/DingTalk/WeCom/Webhook) */
   proxyPushRequest?: (
@@ -27,6 +38,9 @@ export interface PaperPulseNativeBridge {
   getNotificationPermissionStatus?: () => string;
   requestNotificationPermission?: () => void;
   showLocalNotification?: (title: string, body: string, routeHash: string) => string;
+  /** Opens a legal OA mirror website 100% inside ScholarPulse's embedded native mirror WebView (no external browser jump). */
+  openInAppMirror?: (initialUrl: string, tabsJson: string, copyQuery: string) => boolean;
+  closeInAppMirror?: () => void;
   scheduleDailyPush?: (
     enabled: boolean,
     hour: number,
@@ -43,6 +57,9 @@ declare global {
   interface Window {
     PaperPulseNative?: PaperPulseNativeBridge;
     __paperPulseLocalLlmEvent?: (reqId: string, type: string, payload: string) => void;
+    __paperPulseHttpProxyEvent?: (reqId: string, payloadJson: string) => void;
+    __paperPulseImportMirrorUrl?: (url: string) => void;
+    __paperPulseImportMirrorHtml?: (url: string, title: string, html: string) => void;
   }
 }
 
@@ -53,6 +70,7 @@ const ALLOWED_ACADEMIC_HOSTS = new Set([
   'ar5iv.labs.arxiv.org',
   'api.semanticscholar.org',
   'translate.googleapis.com',
+  'clients5.google.com',
   'api.mymemory.translated.net',
 ]);
 
@@ -60,6 +78,7 @@ const ALLOWED_POST_PROXY_HOSTS = new Set([
   'api-free.deepl.com',
   'api.deepl.com',
   'translate.googleapis.com',
+  'clients5.google.com',
 ]);
 
 export function isNativeShell(): boolean {
@@ -359,10 +378,113 @@ export async function fetchBinaryViaProxy(
   }
 }
 
+const activeHttpProxyHandlers = new Map<string, (payloadJson: string) => void>();
+let asyncHttpProxySeq = 0;
+
+function ensureAsyncHttpProxyReceiver(): void {
+  if (typeof window === 'undefined') return;
+  if (!window.__paperPulseHttpProxyEvent) {
+    window.__paperPulseHttpProxyEvent = (reqId: string, payloadJson: string) => {
+      const handler = activeHttpProxyHandlers.get(reqId);
+      if (!handler) return;
+      activeHttpProxyHandlers.delete(reqId);
+      handler(payloadJson);
+    };
+  }
+}
+
+function requestViaAsyncHttpProxy(params: {
+  kind: 'post' | 'push';
+  method: 'GET' | 'POST';
+  url: string;
+  contentType: string;
+  headersOrAuth: string;
+  body: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}): Promise<{ ok: boolean; status: number; body: string }> {
+  const { kind, method, url, contentType, headersOrAuth, body, signal, timeoutMs = 25000 } = params;
+  return new Promise((resolve, reject) => {
+    const bridge = typeof window !== 'undefined' ? window.PaperPulseNative : undefined;
+    if (!bridge?.startAsyncHttpProxy) {
+      reject(new Error('Native async HTTP proxy unavailable'));
+      return;
+    }
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+
+    ensureAsyncHttpProxyReceiver();
+    asyncHttpProxySeq += 1;
+    const reqId = `hp_${Date.now()}_${asyncHttpProxySeq}`;
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      activeHttpProxyHandlers.delete(reqId);
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      try {
+        bridge.cancelAsyncHttpProxy?.(reqId);
+      } catch {
+        // ignore cancel failure
+      }
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      try {
+        bridge.cancelAsyncHttpProxy?.(reqId);
+      } catch {
+        // ignore cancel failure
+      }
+      reject(new Error(`原生网络代理超时 (${Math.round(timeoutMs / 1000)}s)`));
+    }, timeoutMs);
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    activeHttpProxyHandlers.set(reqId, (payloadJson) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      try {
+        const parsedRes = JSON.parse(payloadJson) as { status?: number; body?: string; error?: string };
+        if (parsedRes.error) {
+          reject(new Error(parsedRes.error));
+          return;
+        }
+        const status = parsedRes.status ?? 500;
+        resolve({ ok: status >= 200 && status < 300, status, body: parsedRes.body ?? '' });
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error('解析原生代理响应失败'));
+      }
+    });
+
+    try {
+      bridge.startAsyncHttpProxy(reqId, kind, method, url, contentType, headersOrAuth, body);
+    } catch (err) {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(err instanceof Error ? err : new Error('调用原生异步代理失败'));
+      }
+    }
+  });
+}
+
 /**
  * Performs an HTTPS POST request, automatically routing through Android WebView's
- * allowlisted PaperPulseNative.proxyPost bridge when running in the APK to bypass CORS
- * (required for DeepL /v2/translate).
+ * allowlisted PaperPulseNative async HTTP bridge when running in the APK to bypass CORS
+ * without blocking WebView's JS main thread (required for DeepL / Google NMT translation).
  */
 export async function proxyPostText(params: {
   url: string;
@@ -374,14 +496,26 @@ export async function proxyPostText(params: {
 }): Promise<{ ok: boolean; status: number; body: string }> {
   const { url, contentType, authHeader = '', body, signal, fetchImpl = fetch } = params;
 
-  if (typeof window !== 'undefined' && window.PaperPulseNative?.proxyPost) {
+  if (typeof window !== 'undefined' && (window.PaperPulseNative?.startAsyncHttpProxy || window.PaperPulseNative?.proxyPost)) {
     try {
       const parsed = new URL(url);
       if (parsed.protocol === 'https:' && ALLOWED_POST_PROXY_HOSTS.has(parsed.hostname.toLowerCase())) {
         if (signal?.aborted) {
           throw new DOMException('Aborted', 'AbortError');
         }
-        const raw = window.PaperPulseNative.proxyPost(url, contentType, authHeader, body);
+        if (window.PaperPulseNative.startAsyncHttpProxy) {
+          return await requestViaAsyncHttpProxy({
+            kind: 'post',
+            method: 'POST',
+            url,
+            contentType,
+            headersOrAuth: authHeader,
+            body,
+            signal,
+            timeoutMs: 25000,
+          });
+        }
+        const raw = window.PaperPulseNative.proxyPost!(url, contentType, authHeader, body);
         const parsedRes = JSON.parse(raw) as { status?: number; body?: string; error?: string };
         if (parsedRes.error) {
           throw new Error(parsedRes.error);
@@ -578,11 +712,23 @@ export async function proxyPushHttpRequest(params: {
     fetchImpl,
   } = params;
 
-  if (!fetchImpl && typeof window !== 'undefined' && window.PaperPulseNative?.proxyPushRequest) {
+  if (!fetchImpl && typeof window !== 'undefined' && (window.PaperPulseNative?.startAsyncHttpProxy || window.PaperPulseNative?.proxyPushRequest)) {
     if (signal?.aborted) {
       throw new DOMException('Aborted', 'AbortError');
     }
-    const raw = window.PaperPulseNative.proxyPushRequest(
+    if (window.PaperPulseNative.startAsyncHttpProxy) {
+      return await requestViaAsyncHttpProxy({
+        kind: 'push',
+        method,
+        url,
+        contentType,
+        headersOrAuth: JSON.stringify(headers),
+        body,
+        signal,
+        timeoutMs,
+      });
+    }
+    const raw = window.PaperPulseNative.proxyPushRequest!(
       method,
       url,
       contentType,
@@ -619,6 +765,78 @@ export async function proxyPushHttpRequest(params: {
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
   }
+}
+
+export interface InAppMirrorTabItem {
+  name: string;
+  url: string;
+  copyQueryOnTap?: boolean;
+}
+
+export function isNativeInAppMirrorAvailable(): boolean {
+  return typeof window !== 'undefined' && typeof window.PaperPulseNative?.openInAppMirror === 'function';
+}
+
+/**
+ * Opens an official OA mirror site inside Android's embedded native mirror WebView overlay
+ * (zero external browser jump, bypasses X-Frame-Options, supports 1-tap "转精读" import back).
+ * Returns true if opened natively inside the app; false on desktop/PWA fallback.
+ */
+export function openInAppMirrorView(params: {
+  url: string;
+  tabs: InAppMirrorTabItem[];
+  copyQuery: string;
+}): boolean {
+  if (typeof window === 'undefined' || !window.PaperPulseNative?.openInAppMirror) {
+    return false;
+  }
+  try {
+    return Boolean(
+      window.PaperPulseNative.openInAppMirror(
+        params.url,
+        JSON.stringify(params.tabs),
+        params.copyQuery,
+      ),
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function subscribeInAppMirrorImport(listener: (url: string) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const prev = window.__paperPulseImportMirrorUrl;
+  window.__paperPulseImportMirrorUrl = (url: string) => {
+    if (typeof url === 'string' && url.trim()) {
+      listener(url.trim());
+    }
+  };
+  return () => {
+    if (window.__paperPulseImportMirrorUrl !== prev) {
+      window.__paperPulseImportMirrorUrl = prev;
+    }
+  };
+}
+
+export function subscribeInAppMirrorHtmlImport(
+  listener: (payload: { url: string; title: string; html: string }) => void,
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const prev = window.__paperPulseImportMirrorHtml;
+  window.__paperPulseImportMirrorHtml = (url: string, title: string, html: string) => {
+    if (typeof html === 'string' && html.trim().length > 0) {
+      listener({
+        url: typeof url === 'string' ? url.trim() : '',
+        title: typeof title === 'string' ? title.trim() : '',
+        html,
+      });
+    }
+  };
+  return () => {
+    if (window.__paperPulseImportMirrorHtml !== prev) {
+      window.__paperPulseImportMirrorHtml = prev;
+    }
+  };
 }
 
 export function saveTextFilePortable(

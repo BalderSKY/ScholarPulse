@@ -1262,6 +1262,10 @@ test('WorkspaceIsolationContract: workspaces seed/create/onboard/forbid built-in
   const wsRepo = new InMemoryWorkspaceRepository();
   const snap = await wsRepo.loadWorkspaces();
   assert.equal(snap.workspaces.length, 3);
+  assert.deepEqual(
+    snap.workspaces.map((w) => w.id),
+    ['ai-cs', 'github-radar', 'medicine'],
+  );
   const aiWs = snap.workspaces.find((w) => w.id === 'ai-cs');
   const medWs = snap.workspaces.find((w) => w.id === 'medicine');
   const ghWs = snap.workspaces.find((w) => w.id === 'github-radar');
