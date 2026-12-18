@@ -145,6 +145,20 @@ export interface InterestTopicRecord extends SyncEntityMeta {
   label: string;
   /** Normalized lowercase non-empty matching terms (length >= 1). */
   keywords: string[];
+  /** Optional Stork-style boolean expression (e.g. '"pressure injury" AND prone NOT pediatric'). */
+  query?: string;
+  /** Optional tracked authors / labs (e.g. ['Yann LeCun', 'Kaiming He']). */
+  authors?: string[];
+  /** Optional tracked journals / venues (e.g. ['NEJM', 'The Lancet', 'Nature Medicine']). */
+  journals?: string[];
+  /** When true, this subscription actively fetches live papers from PubMed/EuropePMC/arXiv/OpenAlex/GitHub. */
+  liveFetch?: boolean;
+  /** Last live fetch timestamp (epoch ms) for this keyword subscription. */
+  lastFetchedAt?: number | null;
+  /** Last time user viewed this keyword subscription (drives '+N 新' new-hit badge). */
+  lastSeenAt?: number | null;
+  /** Paper IDs discovered in the latest live fetch (capped to 40) for new-hit tracking. */
+  lastFetchedIds?: string[];
   polarity: TopicPolarity;
   /** Boost weight clamped to [0.5, 5.0]; mute weight fixed at 0. */
   weight: number;
@@ -158,6 +172,13 @@ export interface TopicUpsertInput {
   id?: string;
   label: string;
   keywords: string[];
+  query?: string;
+  authors?: string[];
+  journals?: string[];
+  liveFetch?: boolean;
+  lastFetchedAt?: number | null;
+  lastSeenAt?: number | null;
+  lastFetchedIds?: string[];
   polarity: TopicPolarity;
   weight?: number;
   muteBehavior?: MuteBehavior;

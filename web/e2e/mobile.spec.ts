@@ -27,8 +27,10 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await assertNoHorizontalOverflow(page, "Feed 375x812");
     await page.setViewportSize({ width: 390, height: 844 });
 
-    // Tag filter chip
-    const memoryChip = page.locator('[data-testid="tag-chip"][data-tag="Memory"]');
+    // Channel tag filter via compact Tags drawer
+    await page.getByTestId("tag-drawer-toggle").click();
+    await expect(page.getByTestId("tag-drawer-panel")).toBeVisible();
+    const memoryChip = page.locator('[data-testid="tag-drawer-chip"][data-tag="Memory"]');
     await memoryChip.click();
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toContainText("Episodic-MemTree");
@@ -806,7 +808,8 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await expect(modal).toBeVisible();
     await assertNoHorizontalOverflow(page, "Onboarding Modal 390x844");
 
-    // Select medical AI subfield & add custom keyword CAR-T -> complete setup
+    // Expand optional discipline source pack, select medical AI subfield & add custom keywords CAR-T, GLP-1
+    await page.getByTestId("onboarding-subfields-toggle").click();
     await page.getByTestId("onboarding-subfield-medical-ai").click();
     await page.getByTestId("onboarding-keywords-input").fill("CAR-T, GLP-1");
     await page.getByTestId("onboarding-complete-btn").click();
@@ -1387,28 +1390,25 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     const initialCardCount = await page.getByTestId("paper-card").count();
     expect(initialCardCount).toBeGreaterThanOrEqual(3);
 
-    // Pinned ALL chip stays visible and shows count; tapping a tag filters & tapping again toggles back to ALL
+    // Pinned ALL chip stays visible; channel tag drawer opens cleanly and selects/clears tags
     const allChip = page.locator('[data-testid="tag-chip"][data-tag="全部"]');
     await expect(allChip).toHaveAttribute("aria-pressed", "true");
 
-    const firstTagChip = page.locator('[data-testid="tag-chip-list"] [data-testid="tag-chip"]').first();
+    const drawerToggle = page.getByTestId("tag-drawer-toggle");
+    await drawerToggle.click();
+    await expect(page.getByTestId("tag-drawer-panel")).toBeVisible();
+
+    const firstTagChip = page.getByTestId("tag-drawer-chip").first();
     const tagLabel = (await firstTagChip.getAttribute("data-tag")) ?? "";
     expect(tagLabel.length).toBeGreaterThan(0);
 
     await firstTagChip.click();
-    await expect(firstTagChip).toHaveAttribute("aria-pressed", "true");
-    // Tapping the active tag again clears back to ALL without scrolling back to the left
-    await firstTagChip.click();
-    await expect(allChip).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("tag-drawer-panel")).toHaveCount(0);
+    await expect(drawerToggle).toContainText(`#${tagLabel}`);
 
-    // Expandable 2D tag drawer opens cleanly if > 4 tags exist
-    const drawerToggle = page.getByTestId("tag-drawer-toggle");
-    if (await drawerToggle.count()) {
-      await drawerToggle.click();
-      await expect(page.getByTestId("tag-drawer-panel")).toBeVisible();
-      await drawerToggle.click();
-      await expect(page.getByTestId("tag-drawer-panel")).toHaveCount(0);
-    }
+    // Clicking ALL clears the tag filter back to ALL
+    await allChip.click();
+    await expect(allChip).toHaveAttribute("aria-pressed", "true");
 
     // Scroll down in Feed, open a paper, scroll inside Reader, and navigate back -> exact card anchor & scrollY restored!
     const targetCard = page.getByTestId("paper-card").nth(3);
@@ -1635,5 +1635,59 @@ test.describe("HF PaperPulse Mobile E2E (iPhone 13 390x844 + 375x812)", () => {
     await expect(page.getByTestId("aggregator-mode-badge")).toContainText("自定义");
     await page.getByTestId("aggregator-reset-btn").click();
     await expect(page.getByTestId("aggregator-mode-badge")).toContainText("自动选取最佳");
+  });
+
+  test("24. Stork-style hybrid keyword subscriptions: clean zero-hardcode canvas, quick-subscribe popover, boolean filter, OA & impact sort, zero overflow", async ({
+    page,
+  }) => {
+    // Intercept external live API calls deterministically so test is fast & offline-safe
+    await page.route("https://export.arxiv.org/**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/xml", body: "<feed></feed>" }),
+    );
+    await page.route("https://api.openalex.org/**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ results: [] }) }),
+    );
+    await page.route("https://www.ebi.ac.uk/europepmc/**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ resultList: { result: [] } }),
+      }),
+    );
+
+    await page.goto("/");
+    await expect(page.getByTestId("paper-card").first()).toBeVisible();
+
+    // 1. Clean zero-hardcoded subscription bar on fresh boot
+    await expect(page.getByTestId("stork-subscriptions-bar")).toBeVisible();
+    await expect(page.getByTestId("stork-sub-chip")).toHaveCount(0);
+
+    // 2. Quick-subscribe popover creates a live boolean subscription chip
+    await page.getByTestId("stork-add-sub-btn").click();
+    await expect(page.getByTestId("stork-quick-sub-popover")).toBeVisible();
+    await page.getByTestId("stork-quick-sub-query").fill('Agent OR Memory');
+    await page.getByTestId("stork-quick-sub-submit").click();
+
+    await expect(page.getByTestId("stork-sub-chip")).toHaveCount(1);
+    await expect(page.getByTestId("stork-sub-chip").first()).toContainText("Agent OR Memory");
+
+    // 3. Compact OA filter & Impact sort toggle cleanly
+    await page.getByTestId("feed-oa-toggle").click();
+    await expect(page.getByTestId("feed-oa-toggle")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("feed-oa-toggle").click();
+
+    await page.getByTestId("feed-sort-impact").click();
+    await expect(page.getByTestId("feed-sort-impact")).toHaveAttribute("aria-pressed", "true");
+
+    // 4. Search bar reveals inline Live Search & Subscribe controls
+    await page.getByTestId("search-input").fill("Agent");
+    await expect(page.getByTestId("feed-live-search-btn")).toBeVisible();
+    await expect(page.getByTestId("feed-quick-subscribe-search-btn")).toBeVisible();
+
+    // 5. Zero horizontal overflow on mobile viewport
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
   });
 });

@@ -34,6 +34,7 @@ export interface PaperMetrics {
   upvotes: number;
   github_stars: number;
   relevance_score: number;
+  citations?: number;
   hn_points?: number;
   comments?: number;
   source_count?: number;

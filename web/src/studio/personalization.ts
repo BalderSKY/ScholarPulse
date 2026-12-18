@@ -1,6 +1,7 @@
 import type { IndexPaperSummary, RankingWeights, ScoreBreakdown } from '../types/paper';
 import { getEffectiveBreakdown, normalizeWeights } from '../lib/ranking';
 import { applyFilterRankRulesToItem } from './labEngine';
+import { matchesKeywordSubscription } from './keywordQueryEngine';
 import type {
   EvaluateFeedOptions,
   EvaluatedFeedItem,
@@ -80,14 +81,12 @@ export function evaluateFeedWithProfile(
       continue;
     }
 
-    const hay = `${item.title_en} ${item.title_zh} ${item.one_liner_zh} ${item.tags.join(' ')}`.toLowerCase();
-
-    // 2. Mute topic evaluation
+    // 2. Mute topic evaluation (supports Stork boolean expressions, authors & journals)
     const mutedBy: Array<{ id: string; label: string }> = [];
     let shouldHide = false;
     let shouldDemote = false;
     for (const mute of muteTopics) {
-      if (mute.keywords.some((kw) => hay.includes(kw))) {
+      if (matchesKeywordSubscription(item, mute)) {
         mutedBy.push({ id: mute.id, label: mute.label });
         if (mute.muteBehavior === 'hide') {
           shouldHide = true;
@@ -102,12 +101,12 @@ export function evaluateFeedWithProfile(
       continue;
     }
 
-    // 3. Boost topic matching (Formula D: Hill curve + priority focus lift)
+    // 3. Boost topic matching (Formula D: Hill curve + priority focus lift, Stork boolean + author + journal)
     const matchedTopics: MatchedTopicBadge[] = [];
     let weightSum = 0;
     let maxWeight = 0;
     for (const topic of boostTopics) {
-      if (topic.keywords.some((kw) => hay.includes(kw))) {
+      if (matchesKeywordSubscription(item, topic)) {
         weightSum += topic.weight;
         if (topic.weight > maxWeight) maxWeight = topic.weight;
         matchedTopics.push({

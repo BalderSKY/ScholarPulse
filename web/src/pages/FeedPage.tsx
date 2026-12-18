@@ -17,8 +17,10 @@ import {
   ChevronRight,
   Cpu,
   EyeOff,
+  FileText,
   FileUp,
   GitBranch,
+  Globe,
   Languages,
   Link2,
   Loader2,
@@ -33,6 +35,7 @@ import {
   Sparkles,
   Stethoscope,
   Tag,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import type {
@@ -58,6 +61,7 @@ import {
   buildOrganizedFeedTags,
   normalizeFeedTagKey,
   paperMatchesSelectedTag,
+  resolveFullTextCapability,
 } from '../lib/feedTags';
 import { getLocalTodayIsoDate } from '../lib/hfLiveClient';
 import {
@@ -89,6 +93,9 @@ import {
 } from '../lib/agentUiBus';
 import {
   buildOnboardingBundle,
+  computeImpactSortValue,
+  countNewSubscriptionHits,
+  createDefaultFeedHttpAdapter,
   createSourceFetchPipeline,
   DEFAULT_WORKSPACE_ID,
   defaultLabRepository,
@@ -98,9 +105,13 @@ import {
   diffIsoDays,
   evaluateFeedWithProfile,
   evaluateViewWidgetBlocks,
+  extractPositiveTerms,
+  fetchPapersForKeywordSubscription,
   getActiveWorkspaceId,
   getDisciplinePack,
   getStudioRepositoryForWorkspace,
+  matchesKeywordSubscription,
+  searchLiveAcrossSources,
   setActiveWorkspaceId,
   subscribeActiveWorkspaceChanges,
   subscribeLabChanges,
@@ -108,6 +119,7 @@ import {
   subscribeStudioProfileChanges,
   subscribeWorkspaceChanges,
   type EvaluatedFeedItem,
+  type InterestTopicRecord,
   type LabExtensionRecord,
   type ReadingQueueStatus,
   type StudioProfileSnapshot,
@@ -403,6 +415,14 @@ export function FeedPage() {
   const [selectedTag, setSelectedTag] = useState<string>(initialSaved.selectedTag);
   const [tagDrawerOpen, setTagDrawerOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(initialSaved.unreadOnly);
+  const [oaOnly, setOaOnly] = useState(false);
+  const [feedSortMode, setFeedSortMode] = useState<'default' | 'impact' | 'latest'>('default');
+  const [quickSubOpen, setQuickSubOpen] = useState(false);
+  const [quickSubQuery, setQuickSubQuery] = useState('');
+  const [quickSubAuthor, setQuickSubAuthor] = useState('');
+  const [quickSubJournal, setQuickSubJournal] = useState('');
+  const [quickSubBusy, setQuickSubBusy] = useState(false);
+  const [liveSearchBusy, setLiveSearchBusy] = useState(false);
   const [focusTopicId, setFocusTopicId] = useState<string | null>(initialSaved.focusTopicId);
   const [clinicalFilter, setClinicalFilter] = useState<ClinicalFilterId>(
     initialReturnSnap?.clinicalFilter ?? 'all',
@@ -1275,6 +1295,74 @@ export function FeedPage() {
             await saveCachedPapers(papersToCache);
           }
         }
+
+        // Also live-fetch all Stork keyword subscriptions (boost topics with liveFetch !== false)
+        const liveTopics = profile.topics.filter(
+          (topic) => topic.polarity === 'boost' && topic.deletedAt === null && topic.liveFetch !== false,
+        );
+        if (liveTopics.length > 0) {
+          const httpAdapter = createDefaultFeedHttpAdapter();
+          const wsDiscipline: DisciplineId =
+            workspacesSnap?.workspaces.find((w) => w.id === wsId)?.discipline ?? 'ai-cs';
+          const repo = getStudioRepositoryForWorkspace(wsId);
+          const subPapersToCache: Array<{
+            id: string;
+            workspaceId: string;
+            date: string;
+            paper: Awaited<ReturnType<typeof fetchPapersForKeywordSubscription>>['items'][number];
+            markdown: null;
+            source: 'live_custom';
+            updatedAt: number;
+          }> = [];
+          for (const topic of liveTopics.slice(0, 8)) {
+            const subRes = await fetchPapersForKeywordSubscription(
+              topic,
+              wsDiscipline,
+              httpAdapter,
+              { maxPerSource: 10, timeoutMs: 12_000 },
+            );
+            customCount += subRes.items.length;
+            for (const paper of subRes.items) {
+              subPapersToCache.push({
+                id: paper.id,
+                workspaceId: wsId,
+                date: paper.date,
+                paper,
+                markdown: null,
+                source: 'live_custom',
+                updatedAt: subRes.fetchedAt,
+              });
+            }
+            if (subRes.items.length > 0) {
+              const upRes = await repo.execute({
+                type: 'upsert_topic',
+                input: {
+                  id: topic.id,
+                  label: topic.label,
+                  keywords: topic.keywords,
+                  query: topic.query,
+                  authors: topic.authors,
+                  journals: topic.journals,
+                  liveFetch: topic.liveFetch ?? true,
+                  lastFetchedAt: subRes.fetchedAt,
+                  lastSeenAt: topic.lastSeenAt ?? null,
+                  lastFetchedIds: subRes.items.map((p) => p.id).slice(0, 60),
+                  polarity: topic.polarity,
+                  weight: topic.weight,
+                  muteBehavior: topic.muteBehavior,
+                  color: topic.color,
+                  pinned: topic.pinned,
+                },
+              });
+              if (upRes.ok && wsId === activeWorkspaceIdRef.current) {
+                setStudioProfile(upRes.value.snapshot);
+              }
+            }
+          }
+          if (subPapersToCache.length > 0) {
+            await saveCachedPapers(subPapersToCache);
+          }
+        }
       } catch {
         // extra source errors are isolated
       }
@@ -1494,7 +1582,14 @@ export function FeedPage() {
 
   const baseList = useMemo<IndexPaperSummary[]>(() => {
     const items = evaluatedFeed.items.map((r) => r.item);
-    if (activeTab === 'all') {
+    if (feedSortMode === 'impact') {
+      return [...items].sort(
+        (a, b) =>
+          computeImpactSortValue(b) - computeImpactSortValue(a) ||
+          (scoreMap.get(b.id) ?? 0) - (scoreMap.get(a.id) ?? 0),
+      );
+    }
+    if (feedSortMode === 'latest' || activeTab === 'all') {
       return [...items].sort(
         (a, b) =>
           b.date.localeCompare(a.date) ||
@@ -1502,12 +1597,225 @@ export function FeedPage() {
       );
     }
     return items;
-  }, [evaluatedFeed, activeTab, scoreMap]);
+  }, [evaluatedFeed, activeTab, scoreMap, feedSortMode]);
 
   const activeFocusTopic = useMemo(
     () => (focusTopicId && studioProfile ? studioProfile.topics.find((t) => t.id === focusTopicId) ?? null : null),
     [focusTopicId, studioProfile],
   );
+
+  const boostTopics = useMemo<InterestTopicRecord[]>(() => {
+    if (!studioProfile) return [];
+    return studioProfile.topics.filter((t) => t.polarity === 'boost' && t.deletedAt === null);
+  }, [studioProfile]);
+
+  const subscriptionMatchStats = useMemo(() => {
+    const stats = new Map<string, { count: number; newCount: number }>();
+    for (const topic of boostTopics) {
+      const matchedIds: string[] = [];
+      for (const item of rawWindowList) {
+        if (matchesKeywordSubscription(item, topic)) {
+          matchedIds.push(item.id);
+        }
+      }
+      stats.set(topic.id, {
+        count: matchedIds.length,
+        newCount: countNewSubscriptionHits(rawWindowList, topic),
+      });
+    }
+    return stats;
+  }, [boostTopics, rawWindowList]);
+
+  const handleFocusSubscriptionChip = useCallback(
+    async (topic: InterestTopicRecord) => {
+      hapticTap(6);
+      const isActive = focusTopicId === topic.id;
+      setFocusTopicId(isActive ? null : topic.id);
+      if (!isActive) {
+        setSelectedTag('全部');
+        const wsId = activeWorkspaceIdRef.current;
+        const repo = getStudioRepositoryForWorkspace(wsId);
+        const now = Date.now();
+        const res = await repo.execute({
+          type: 'upsert_topic',
+          input: {
+            id: topic.id,
+            label: topic.label,
+            keywords: topic.keywords,
+            query: topic.query,
+            authors: topic.authors,
+            journals: topic.journals,
+            liveFetch: topic.liveFetch ?? true,
+            lastFetchedAt: topic.lastFetchedAt ?? null,
+            lastSeenAt: now,
+            lastFetchedIds: topic.lastFetchedIds ?? [],
+            polarity: topic.polarity,
+            weight: topic.weight,
+            muteBehavior: topic.muteBehavior,
+            color: topic.color,
+            pinned: topic.pinned,
+          },
+        });
+        if (res.ok && wsId === activeWorkspaceIdRef.current) {
+          setStudioProfile(res.value.snapshot);
+        }
+      }
+    },
+    [focusTopicId],
+  );
+
+  const handleQuickSubscribe = useCallback(
+    async (overrideQuery?: string) => {
+      const q = (overrideQuery ?? quickSubQuery).trim();
+      const authors = quickSubAuthor
+        .split(/[,，;\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const journals = quickSubJournal
+        .split(/[,，;\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!q && authors.length === 0 && journals.length === 0) return;
+
+      setQuickSubBusy(true);
+      try {
+        const wsId = activeWorkspaceIdRef.current;
+        const wsDiscipline: DisciplineId = activeWorkspace?.discipline ?? 'ai-cs';
+        const repo = getStudioRepositoryForWorkspace(wsId);
+        const terms = extractPositiveTerms(q);
+        const label =
+          q ||
+          (authors.length > 0 ? `作者:${authors[0]}` : `期刊:${journals[0]}`);
+        const createRes = await repo.execute({
+          type: 'upsert_topic',
+          input: {
+            label,
+            keywords: terms.length > 0 ? terms : q ? [q.toLowerCase()] : [],
+            query: q || undefined,
+            authors: authors.length > 0 ? authors : undefined,
+            journals: journals.length > 0 ? journals : undefined,
+            liveFetch: true,
+            polarity: 'boost',
+            weight: 4.2,
+            color: 'cyan',
+            pinned: true,
+          },
+        });
+        if (!createRes.ok) {
+          showQuickToast(createRes.message);
+          return;
+        }
+        setStudioProfile(createRes.value.snapshot);
+        const createdTopic = createRes.value.snapshot.topics.find(
+          (t) => t.label === label && t.deletedAt === null,
+        );
+        setQuickSubQuery('');
+        setQuickSubAuthor('');
+        setQuickSubJournal('');
+        setQuickSubOpen(false);
+        if (createdTopic) {
+          setFocusTopicId(createdTopic.id);
+          setSelectedTag('全部');
+          showQuickToast(t(`已订阅「${label}」，正在全网拉取...`, `Subscribed "${label}", fetching...`));
+          const http = createDefaultFeedHttpAdapter();
+          const fetchRes = await fetchPapersForKeywordSubscription(
+            createdTopic,
+            wsDiscipline,
+            http,
+            { maxPerSource: 12, timeoutMs: 12_000 },
+          );
+          if (fetchRes.items.length > 0) {
+            await saveCachedPapers(
+              fetchRes.items.map((paper) => ({
+                id: paper.id,
+                workspaceId: wsId,
+                date: paper.date,
+                paper,
+                markdown: null,
+                source: 'live_custom' as const,
+                updatedAt: fetchRes.fetchedAt,
+              })),
+            );
+            const markRes = await repo.execute({
+              type: 'upsert_topic',
+              input: {
+                id: createdTopic.id,
+                label: createdTopic.label,
+                keywords: createdTopic.keywords,
+                query: createdTopic.query,
+                authors: createdTopic.authors,
+                journals: createdTopic.journals,
+                liveFetch: true,
+                lastFetchedAt: fetchRes.fetchedAt,
+                lastSeenAt: fetchRes.fetchedAt,
+                lastFetchedIds: fetchRes.items.map((p) => p.id).slice(0, 60),
+                polarity: createdTopic.polarity,
+                weight: createdTopic.weight,
+                muteBehavior: createdTopic.muteBehavior,
+                color: createdTopic.color,
+                pinned: createdTopic.pinned,
+              },
+            });
+            if (markRes.ok && wsId === activeWorkspaceIdRef.current) {
+              setStudioProfile(markRes.value.snapshot);
+            }
+            invalidateDataClientCache();
+            await loadManifest(true, wsId);
+            showQuickToast(
+              t(`「${label}」已拉取 ${fetchRes.items.length} 篇文献`, `"${label}": fetched ${fetchRes.items.length} papers`),
+            );
+          } else {
+            showQuickToast(
+              t(`已订阅「${label}」（暂未拉到新文献，可稍后刷新）`, `Subscribed "${label}"`),
+            );
+          }
+        }
+      } finally {
+        setQuickSubBusy(false);
+      }
+    },
+    [quickSubQuery, quickSubAuthor, quickSubJournal, activeWorkspace?.discipline, showQuickToast, t],
+  );
+
+  const handleLiveSearchNow = useCallback(async () => {
+    const q = searchQuery.trim();
+    if (q.length < 2 || liveSearchBusy) return;
+    setLiveSearchBusy(true);
+    try {
+      const wsId = activeWorkspaceIdRef.current;
+      const wsDiscipline: DisciplineId = activeWorkspace?.discipline ?? 'ai-cs';
+      const res = await searchLiveAcrossSources(
+        q,
+        wsDiscipline,
+        createDefaultFeedHttpAdapter(),
+        { maxPerSource: 12, timeoutMs: 12_000 },
+      );
+      if (res.items.length > 0) {
+        await saveCachedPapers(
+          res.items.map((paper) => ({
+            id: paper.id,
+            workspaceId: wsId,
+            date: paper.date,
+            paper,
+            markdown: null,
+            source: 'live_custom' as const,
+            updatedAt: res.fetchedAt,
+          })),
+        );
+        invalidateDataClientCache();
+        await loadManifest(true, wsId);
+        showQuickToast(
+          t(`全网查到 ${res.items.length} 篇最新文献`, `Found ${res.items.length} papers across open APIs`),
+        );
+      } else {
+        showQuickToast(
+          t('全网检索暂无新结果，可尝试英文关键词或布尔式', 'No live results found; try English or boolean query'),
+        );
+      }
+    } finally {
+      setLiveSearchBusy(false);
+    }
+  }, [searchQuery, liveSearchBusy, activeWorkspace?.discipline, showQuickToast, t]);
 
   const preTagScopePapers = useMemo(() => {
     return baseList.filter((paper) => {
@@ -1536,9 +1844,12 @@ export function FeedPage() {
       if (unreadOnly && readMap.get(paper.id)?.isRead) {
         return false;
       }
+      if (oaOnly && !resolveFullTextCapability(paper).available) {
+        return false;
+      }
       return true;
     });
-  }, [baseList, selectedType, activePack.cardSchema, clinicalFilter, repoFilter, unreadOnly, readMap]);
+  }, [baseList, selectedType, activePack.cardSchema, clinicalFilter, repoFilter, unreadOnly, oaOnly, readMap]);
 
   const boostTagKeywords = useMemo(() => {
     if (!studioProfile) return [] as string[];
@@ -1585,11 +1896,38 @@ export function FeedPage() {
   }, [baseList]);
 
   const filteredPapers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const searchTerms = q ? q.split(/\s+/).filter(Boolean) : null;
+    const rawQ = searchQuery.trim();
+    const isStructuredQuery =
+      rawQ.length > 0 &&
+      (/\b(?:AND|OR|NOT)\b/.test(rawQ) ||
+        /(?:^|\s)(?:au|author|journal|venue|ti|title):/i.test(rawQ) ||
+        rawQ.includes('"') ||
+        /(?:^|\s)-[a-zA-Z0-9\u4e00-\u9fff]/.test(rawQ));
+    const q = rawQ.toLowerCase();
+    const searchTerms = q && !isStructuredQuery ? q.split(/\s+/).filter(Boolean) : null;
+    const transientSub: InterestTopicRecord | null = isStructuredQuery
+      ? {
+          id: 'transient-search',
+          label: rawQ,
+          keywords: [],
+          query: rawQ,
+          polarity: 'boost',
+          weight: 1,
+          muteBehavior: 'hide',
+          color: 'cyan',
+          pinned: false,
+          createdAt: 0,
+          updatedAt: 0,
+          deletedAt: null,
+        }
+      : null;
+
     return preTagScopePapers.filter((paper) => {
       if (!paperMatchesSelectedTag(paper, selectedTag)) {
         return false;
+      }
+      if (transientSub) {
+        return matchesKeywordSubscription(paper, transientSub);
       }
       if (!searchTerms) return true;
       const haystack = searchHaystackById.get(paper.id);
@@ -2850,7 +3188,13 @@ export function FeedPage() {
                 data-testid="search-input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('搜索标题 / 标签...', 'Search title / tag...')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchQuery.trim().length >= 2) {
+                    e.preventDefault();
+                    void handleLiveSearchNow();
+                  }
+                }}
+                placeholder={t('搜索或全网查（支持 AND/OR/au:/journal:）...', 'Search or live-query (AND/OR/au:/journal:)...')}
                 aria-label={t('搜索论文', 'Search papers')}
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)]/60 pl-7 pr-6 py-1 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
               />
@@ -2865,6 +3209,33 @@ export function FeedPage() {
                 </button>
               )}
             </div>
+
+            {searchQuery.trim().length >= 2 && (
+              <div className="shrink-0 flex items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="feed-live-search-btn"
+                  disabled={liveSearchBusy}
+                  onClick={() => void handleLiveSearchNow()}
+                  title={t('实时检索 Europe PMC / OpenAlex / arXiv', 'Live search across open academic APIs')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)]/60 bg-[var(--accent-soft)] px-2 py-1 text-[11px] font-semibold text-[var(--accent-text)] sp-press disabled:opacity-50"
+                >
+                  {liveSearchBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Globe className="w-3 h-3" />}
+                  <span>{t('全网查', 'Live')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="feed-quick-subscribe-search-btn"
+                  disabled={quickSubBusy}
+                  onClick={() => void handleQuickSubscribe(searchQuery.trim())}
+                  title={t('将该查询保存为持续追踪的关键词订阅', 'Save as live keyword subscription')}
+                  className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--accent)] px-2 py-1 text-[11px] font-bold text-[var(--btn-accent-text)] sp-press disabled:opacity-50"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{t('订阅', 'Sub')}</span>
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
@@ -2886,21 +3257,22 @@ export function FeedPage() {
             </button>
           </div>
 
-          {/* Organized Tag Bar: Pinned ALL + active chip (tap again to clear) + live counts + expandable 2D tag grid */}
+          {/* Hybrid Stork UX — Row 1: My Live Keyword Subscriptions + Quick Subscribe */}
           <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div data-testid="stork-subscriptions-bar" className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 data-testid="tag-chip"
                 data-tag="全部"
-                aria-pressed={selectedTag === '全部'}
+                aria-pressed={!focusTopicId && selectedTag === '全部'}
                 onClick={() => {
                   hapticTap(6);
+                  setFocusTopicId(null);
                   setSelectedTag('全部');
                   setTagDrawerOpen(false);
                 }}
                 className={`shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold border sp-press ${
-                  selectedTag === '全部'
+                  !focusTopicId && selectedTag === '全部'
                     ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--btn-accent-text)] shadow-xs'
                     : 'border-[var(--border)] bg-[var(--surface-muted)]/60 text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
                 }`}
@@ -2913,37 +3285,201 @@ export function FeedPage() {
                 data-testid="tag-chip-list"
                 className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
               >
-                {organizedTags.map((tagItem) => {
-                  const active =
-                    selectedTag !== '全部' &&
-                    normalizeFeedTagKey(selectedTag) === tagItem.key;
-                  return (
-                    <button
-                      key={tagItem.key}
-                      type="button"
-                      data-testid="tag-chip"
-                      data-tag={tagItem.label}
-                      aria-pressed={active}
-                      onClick={() => {
-                        hapticTap(6);
-                        setSelectedTag(active ? '全部' : tagItem.label);
-                      }}
-                      className={`shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold border sp-press ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                          : 'border-[var(--border)] bg-[var(--surface-muted)]/40 text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
-                      }`}
-                    >
-                      {tagItem.pinned && <span className="text-[9.5px] text-[var(--accent)]">★</span>}
-                      <span>#{tagItem.label}</span>
-                      <span className="text-[9.5px] opacity-70 tabular-nums">{tagItem.count}</span>
-                      {active && <X className="w-2.5 h-2.5 ml-0.5 opacity-85" />}
-                    </button>
-                  );
-                })}
+                {boostTopics.length === 0 ? (
+                  <span className="text-[11px] text-[var(--text-muted)] truncate px-1">
+                    {t('暂无关键词订阅 · 点右侧「+ 订阅」按研究词实时追踪', 'No keyword subscriptions yet · Tap + Sub to track topics')}
+                  </span>
+                ) : (
+                  boostTopics.map((topic) => {
+                    const active = focusTopicId === topic.id;
+                    const stat = subscriptionMatchStats.get(topic.id) ?? { count: 0, newCount: 0 };
+                    const hasStructured =
+                      (topic.authors && topic.authors.length > 0) ||
+                      (topic.journals && topic.journals.length > 0);
+                    return (
+                      <button
+                        key={topic.id}
+                        type="button"
+                        data-testid="stork-sub-chip"
+                        data-topic-id={topic.id}
+                        aria-pressed={active}
+                        onClick={() => void handleFocusSubscriptionChip(topic)}
+                        title={
+                          [
+                            topic.query || topic.keywords.join(', '),
+                            topic.authors?.length ? `作者: ${topic.authors.join(', ')}` : '',
+                            topic.journals?.length ? `期刊: ${topic.journals.join(', ')}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
+                        }
+                        className={`shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold border sp-press ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-xs'
+                            : 'border-[var(--border)] bg-[var(--surface-muted)]/45 text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        <span className="truncate max-w-[140px]">{topic.label}</span>
+                        {hasStructured && (
+                          <span className="text-[9px] font-mono opacity-75">
+                            {topic.journals?.length ? '刊' : '作'}
+                          </span>
+                        )}
+                        <span className="text-[9.5px] font-mono opacity-70 tabular-nums">{stat.count}</span>
+                        {stat.newCount > 0 && !active && (
+                          <span
+                            data-testid="stork-sub-new-badge"
+                            className="rounded-full bg-emerald-500 px-1.5 py-0 text-[9px] font-mono font-bold text-slate-950 tabular-nums"
+                          >
+                            +{stat.newCount}新
+                          </span>
+                        )}
+                        {active && <X className="w-2.5 h-2.5 ml-0.5 opacity-85" />}
+                      </button>
+                    );
+                  })
+                )}
               </div>
 
-              {organizedTags.length > 4 && (
+              <button
+                type="button"
+                data-testid="stork-add-sub-btn"
+                aria-expanded={quickSubOpen}
+                onClick={() => {
+                  hapticTap(6);
+                  setQuickSubOpen((v) => !v);
+                }}
+                className={`shrink-0 inline-flex items-center gap-0.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold sp-press ${
+                  quickSubOpen
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--btn-accent-text)]'
+                    : 'border-[var(--accent)]/60 bg-[var(--accent-soft)] text-[var(--accent-text)] hover:border-[var(--accent)]'
+                }`}
+              >
+                <Plus className="w-3 h-3" />
+                <span>{t('订阅', 'Sub')}</span>
+              </button>
+            </div>
+
+            {/* Inline Stork Quick-Subscribe Popover */}
+            {quickSubOpen && (
+              <div
+                data-testid="stork-quick-sub-popover"
+                className="sp-panel-expand rounded-xl border border-[var(--accent)]/45 bg-[var(--surface)] p-2.5 shadow-lg space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-[var(--accent-text)]">
+                    {t('新增文献鸟关键词订阅（自动全网拉取）', 'New Live Keyword Subscription')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuickSubOpen(false)}
+                    className="text-[var(--text-muted)] hover:text-[var(--text)]"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  data-testid="stork-quick-sub-query"
+                  value={quickSubQuery}
+                  onChange={(e) => setQuickSubQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleQuickSubscribe();
+                    }
+                  }}
+                  placeholder={t('关键词或布尔式，如：GLP-1 AND obesity / "coding agent" NOT vision', 'Keywords or boolean: GLP-1 AND obesity')}
+                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-mono text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                />
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    data-testid="stork-quick-sub-author"
+                    value={quickSubAuthor}
+                    onChange={(e) => setQuickSubAuthor(e.target.value)}
+                    placeholder={t('可选：追踪作者/机构', 'Optional: Author / Org')}
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-[11px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    data-testid="stork-quick-sub-journal"
+                    value={quickSubJournal}
+                    onChange={(e) => setQuickSubJournal(e.target.value)}
+                    placeholder={t('可选：期刊如 NEJM, Nature', 'Optional: Journal e.g. NEJM')}
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-[11px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {t('支持 AND / OR / NOT / "短语"', 'Supports AND / OR / NOT / "phrase"')}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="stork-quick-sub-submit"
+                    disabled={quickSubBusy || (!quickSubQuery.trim() && !quickSubAuthor.trim() && !quickSubJournal.trim())}
+                    onClick={() => void handleQuickSubscribe()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1 text-[11px] font-bold text-[var(--btn-accent-text)] sp-press disabled:opacity-50"
+                  >
+                    {quickSubBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Globe className="w-3 h-3" />}
+                    <span>{quickSubBusy ? t('拉取中...', 'Fetching...') : t('订阅并立即拉取', 'Subscribe & Fetch')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Hybrid Stork UX — Row 2: Compact OA Full-Text + Impact Sort + Optional Channel Tags */}
+            <div className="flex items-center justify-between gap-1.5 min-w-0">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                <button
+                  type="button"
+                  data-testid="feed-oa-toggle"
+                  aria-pressed={oaOnly}
+                  onClick={() => {
+                    hapticTap(6);
+                    setOaOnly((v) => !v);
+                  }}
+                  className={`shrink-0 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold sp-press ${
+                    oaOnly
+                      ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                      : 'border-[var(--border)] bg-[var(--surface-muted)]/50 text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <FileText className="w-3 h-3" />
+                  <span>{t('可抓全文', 'Full-Text OA')}</span>
+                </button>
+
+                <div className="inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--surface-muted)]/40 p-0.5 shrink-0">
+                  {(
+                    [
+                      { id: 'default', label: t('综合', 'Smart') },
+                      { id: 'impact', label: t('引用/影响', 'Impact') },
+                      { id: 'latest', label: t('最新', 'Latest') },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`feed-sort-${opt.id}`}
+                      aria-pressed={feedSortMode === opt.id}
+                      onClick={() => {
+                        hapticTap(6);
+                        setFeedSortMode(opt.id);
+                      }}
+                      className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                        feedSortMode === opt.id
+                          ? 'bg-[var(--accent)] text-[var(--btn-accent-text)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {opt.id === 'impact' && <TrendingUp className="w-2.5 h-2.5" />}
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {organizedTags.length > 0 && (
                 <button
                   type="button"
                   data-testid="tag-drawer-toggle"
@@ -2952,14 +3488,15 @@ export function FeedPage() {
                     hapticTap(6);
                     setTagDrawerOpen((v) => !v);
                   }}
-                  title={t('展开全部标签快速切换', 'Expand all tags')}
+                  title={t('按频道标签筛选', 'Filter by channel tags')}
                   className={`shrink-0 inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold sp-press ${
-                    tagDrawerOpen
+                    tagDrawerOpen || selectedTag !== '全部'
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                      : 'border-[var(--border)] bg-[var(--surface-muted)]/60 text-[var(--text-secondary)] hover:border-[var(--accent)]'
+                      : 'border-[var(--border)] bg-[var(--surface-muted)]/50 text-[var(--text-secondary)] hover:border-[var(--accent)]'
                   }`}
                 >
                   <Tag className="w-3 h-3" />
+                  <span>{selectedTag !== '全部' ? `#${selectedTag}` : t('标签', 'Tags')}</span>
                   <ChevronDown
                     className={`w-3 h-3 transition-transform duration-150 ${tagDrawerOpen ? 'rotate-180' : ''}`}
                   />
@@ -2999,6 +3536,9 @@ export function FeedPage() {
                       <button
                         key={`grid-${tagItem.key}`}
                         type="button"
+                        data-testid="tag-drawer-chip"
+                        data-tag={tagItem.label}
+                        aria-pressed={active}
                         onClick={() => {
                           hapticTap(6);
                           setSelectedTag(active ? '全部' : tagItem.label);

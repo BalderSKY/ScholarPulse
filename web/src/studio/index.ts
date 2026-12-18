@@ -209,3 +209,24 @@ export {
   getLabRepositoryForWorkspace,
   subscribeLabChanges,
 } from './labRepository';
+export {
+  compileToArxivQuery,
+  compileToEuropePmcQuery,
+  compileToGitHubQuery,
+  compileToOpenAlexSearch,
+  compileToPubMedQuery,
+  computeImpactSortValue,
+  countNewSubscriptionHits,
+  extractPositiveTerms,
+  matchesKeywordSubscription,
+  parseKeywordQueryAst,
+  tokenizeKeywordQuery,
+  type QueryAstNode,
+} from './keywordQueryEngine';
+export {
+  fetchPapersForKeywordSubscription,
+  searchLiveAcrossSources,
+  type KeywordFetchOptions,
+  type KeywordFetchResult,
+  type KeywordFetchSourceError,
+} from './keywordLiveFetcher';

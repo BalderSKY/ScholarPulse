@@ -239,7 +239,7 @@ export async function verifyStudioRepositoryContract(createRepo: () => StudioRep
   // Idempotent seed on first boot
   const initial = await repo.loadProfile();
   assert.ok(initial.sources.length >= 8, 'Should seed default sources');
-  assert.ok(initial.topics.length >= 10, 'Should seed default boost topics');
+  assert.equal(initial.topics.length, 0, 'Fresh workspace should start with zero hardcoded topics (Stork clean canvas)');
   const rev0 = initial.revision;
 
   const again = await repo.loadProfile();
@@ -602,9 +602,32 @@ test('evaluateFeedWithProfile: source disable, authority override, Formula D boo
     s.kind === 'hacker_news' ? { ...s, enabled: false } : s,
   );
   const topics = [
-    ...createDefaultTopics(now).map((t) =>
-      t.id === 'topic-world-model' ? { ...t, weight: 4.8 } : t,
-    ),
+    {
+      id: 'topic-world-model',
+      label: 'World Model',
+      keywords: ['world model'],
+      polarity: 'boost' as const,
+      weight: 4.8,
+      muteBehavior: 'hide' as const,
+      color: 'amber' as const,
+      pinned: true,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    },
+    {
+      id: 'topic-agent',
+      label: 'AI Agent',
+      keywords: ['agent'],
+      polarity: 'boost' as const,
+      weight: 2.2,
+      muteBehavior: 'hide' as const,
+      color: 'cyan' as const,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    },
     {
       id: 'topic-mute-wrap',
       label: 'No Wrapper',
@@ -689,11 +712,19 @@ test('sourcesYamlCodec: TS round-trip & direct Python yaml.safe_load + ranker.py
       },
     ],
     topics: [
-      ...createDefaultTopics(now).map((t) =>
-        t.id === 'topic-world-model'
-          ? { ...t, keywords: ['world model', 'video generation'], weight: 4.5 }
-          : t,
-      ),
+      {
+        id: 'topic-world-model',
+        label: 'World Model',
+        keywords: ['world model', 'video generation'],
+        polarity: 'boost',
+        weight: 4.5,
+        muteBehavior: 'hide',
+        color: 'amber',
+        pinned: true,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      },
       {
         id: 'topic-mute-wrapper',
         label: 'No Wrapper',
@@ -1072,7 +1103,35 @@ test('ReadingRepository Contract: InMemoryReadingRepository enforces jitter guar
 });
 
 test('readingAnalytics: 30-day heatmap, streak, NaN-free topic shares & cross-linked Weekly Digest', async () => {
-  const topics = createDefaultTopics(Date.parse('2026-12-11T12:00:00Z'));
+  const ts = Date.parse('2026-12-11T12:00:00Z');
+  const topics = [
+    {
+      id: 'topic-agent',
+      label: 'AI Agent',
+      keywords: ['agent'],
+      polarity: 'boost' as const,
+      weight: 2.5,
+      muteBehavior: 'hide' as const,
+      color: 'cyan' as const,
+      pinned: true,
+      createdAt: ts,
+      updatedAt: ts,
+      deletedAt: null,
+    },
+    {
+      id: 'topic-mcp',
+      label: 'MCP',
+      keywords: ['mcp'],
+      polarity: 'boost' as const,
+      weight: 2.2,
+      muteBehavior: 'hide' as const,
+      color: 'emerald' as const,
+      pinned: false,
+      createdAt: ts,
+      updatedAt: ts,
+      deletedAt: null,
+    },
+  ];
 
   // Empty data must return 30 zero cells and zero NaN
   const emptyAnalytics = computeReadingAnalytics({

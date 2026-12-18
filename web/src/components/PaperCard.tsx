@@ -427,6 +427,16 @@ export const PaperCard = memo(function PaperCard({
               </span>
             )}
 
+            {(paper.metrics.citations ?? 0) > 0 && (
+              <span
+                data-testid="paper-citations-badge"
+                className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10.5px] font-mono font-semibold bg-emerald-500/15 text-emerald-400"
+                title={t('学术被引次数 (Europe PMC / OpenAlex)', 'Citations (Europe PMC / OpenAlex)')}
+              >
+                {t('引用', 'Cit.')} {paper.metrics.citations}
+              </span>
+            )}
+
             {paper.metrics.upvotes > 0 && (
               <span
                 className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10.5px] font-mono font-semibold"

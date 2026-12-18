@@ -6,7 +6,8 @@ import type {
   StudioImportBundle,
   TopicUpsertInput,
 } from './contracts';
-import { createDefaultSources, createDefaultTopics } from './defaults';
+import { createDefaultSources } from './defaults';
+import { extractPositiveTerms } from './keywordQueryEngine';
 import {
   getJournalSourceBySlug,
   PUBMED_Q1_AGGREGATE_QUERY,
@@ -416,26 +417,42 @@ export function buildOnboardingBundle(
       builtIn: s.builtIn,
       config: s.config,
     }));
-    const topics: TopicUpsertInput[] = createDefaultTopics(now).map((t) => ({
-      id: t.id,
-      label: t.label,
-      keywords: t.keywords,
-      polarity: t.polarity,
-      weight: t.weight,
-      muteBehavior: t.muteBehavior,
-      color: t.color,
-      pinned: t.pinned,
-    }));
+    const topics: TopicUpsertInput[] = [];
+    const seen = new Set<string>();
+    const aiPack = DISCIPLINE_PACKS['ai-cs'];
+    for (const opt of aiPack.onboardingOptions.filter((o) => selectedSubfields.includes(o.id))) {
+      for (const t of opt.defaultTopics) {
+        const key = t.label.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        topics.push({
+          label: t.label,
+          keywords: t.keywords,
+          query: t.keywords.join(' OR '),
+          polarity: 'boost',
+          weight: t.weight,
+          color: 'cyan',
+          pinned: true,
+          liveFetch: true,
+        });
+      }
+    }
     for (const rawKw of customKeywords) {
       const kw = rawKw.trim();
       if (!kw) continue;
+      const key = kw.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const terms = extractPositiveTerms(kw);
       topics.push({
         label: kw,
-        keywords: [kw.toLowerCase()],
+        keywords: terms.length > 0 ? terms : [key],
+        query: kw,
         polarity: 'boost',
         weight: 4.2,
         color: 'cyan',
         pinned: true,
+        liveFetch: true,
       });
     }
     return { sources, topics };
@@ -555,7 +572,7 @@ export function buildOnboardingBundle(
 
     const topicSeen = new Set<string>();
     const topics: TopicUpsertInput[] = [];
-    for (const opt of activeOptions) {
+    for (const opt of pack.onboardingOptions.filter((o) => selectedSubfields.includes(o.id))) {
       for (const t of opt.defaultTopics) {
         const key = t.label.toLowerCase();
         if (topicSeen.has(key)) continue;
@@ -563,10 +580,12 @@ export function buildOnboardingBundle(
         topics.push({
           label: t.label,
           keywords: t.keywords,
+          query: t.keywords.join(' OR '),
           polarity: 'boost',
           weight: t.weight,
           color: 'violet',
           pinned: t.weight >= 3.8,
+          liveFetch: true,
         });
       }
     }
@@ -574,13 +593,16 @@ export function buildOnboardingBundle(
       const key = kw.toLowerCase();
       if (topicSeen.has(key)) continue;
       topicSeen.add(key);
+      const terms = extractPositiveTerms(kw);
       topics.push({
         label: kw,
-        keywords: [key],
+        keywords: terms.length > 0 ? terms : [key],
+        query: kw,
         polarity: 'boost',
         weight: 4.5,
         color: 'cyan',
         pinned: true,
+        liveFetch: true,
       });
     }
 
@@ -696,7 +718,7 @@ export function buildOnboardingBundle(
 
   const topicSeen = new Set<string>();
   const topics: TopicUpsertInput[] = [];
-  for (const opt of activeOptions) {
+  for (const opt of pack.onboardingOptions.filter((o) => selectedSubfields.includes(o.id))) {
     for (const t of opt.defaultTopics) {
       const key = t.label.toLowerCase();
       if (topicSeen.has(key)) continue;
@@ -704,10 +726,12 @@ export function buildOnboardingBundle(
       topics.push({
         label: t.label,
         keywords: t.keywords,
+        query: t.keywords.join(' OR '),
         polarity: 'boost',
         weight: t.weight,
         color: 'emerald',
         pinned: t.weight >= 3.8,
+        liveFetch: true,
       });
     }
   }
@@ -715,13 +739,16 @@ export function buildOnboardingBundle(
     const key = kw.toLowerCase();
     if (topicSeen.has(key)) continue;
     topicSeen.add(key);
+    const terms = extractPositiveTerms(kw);
     topics.push({
       label: kw,
-      keywords: [key],
+      keywords: terms.length > 0 ? terms : [key],
+      query: kw,
       polarity: 'boost',
       weight: 4.4,
       color: 'cyan',
       pinned: true,
+      liveFetch: true,
     });
   }
 

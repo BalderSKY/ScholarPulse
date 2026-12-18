@@ -1,4 +1,4 @@
-import type { IntelSourceRecord, InterestTopicRecord, TopicColor } from './contracts';
+import type { IntelSourceRecord, InterestTopicRecord } from './contracts';
 
 /**
  * Default seed aligned with `apps/hf-paper-pulse/pipeline/sources.yaml`.
@@ -190,50 +190,10 @@ export function createDefaultSources(now = Date.now()): IntelSourceRecord[] {
   ];
 }
 
-const DEFAULT_TOPIC_SPECS: Array<{
-  id: string;
-  label: string;
-  keywords: string[];
-  weight: number;
-  color: TopicColor;
-  pinned?: boolean;
-}> = [
-  { id: 'topic-coding-agent', label: 'Coding Agent', keywords: ['coding agent'], weight: 3.0, color: 'cyan', pinned: true },
-  {
-    id: 'topic-context-eng',
-    label: 'Context Engineering',
-    keywords: ['context engineering', 'context management'],
-    weight: 2.8,
-    color: 'cyan',
-    pinned: true,
-  },
-  { id: 'topic-multi-agent', label: 'Multi-Agent', keywords: ['multi-agent'], weight: 2.6, color: 'emerald', pinned: true },
-  { id: 'topic-tool-use', label: 'Tool Use', keywords: ['tool use'], weight: 2.4, color: 'emerald' },
-  { id: 'topic-memory', label: 'Memory', keywords: ['memory'], weight: 2.4, color: 'violet' },
-  { id: 'topic-harness', label: 'Harness', keywords: ['harness'], weight: 2.4, color: 'amber' },
-  { id: 'topic-agent', label: 'AI Agent', keywords: ['agent'], weight: 2.2, color: 'cyan' },
-  { id: 'topic-mcp', label: 'MCP', keywords: ['mcp'], weight: 2.2, color: 'emerald' },
-  { id: 'topic-reasoning', label: 'Reasoning', keywords: ['reasoning'], weight: 2.0, color: 'violet' },
-  { id: 'topic-world-model', label: 'World Model', keywords: ['world model'], weight: 1.8, color: 'amber' },
-  { id: 'topic-robotics', label: 'Robotics & VLA', keywords: ['robotics', 'vla'], weight: 1.8, color: 'rose' },
-  { id: 'topic-inference', label: 'Inference', keywords: ['inference'], weight: 1.8, color: 'slate' },
-  { id: 'topic-benchmark', label: 'Benchmark', keywords: ['benchmark'], weight: 1.8, color: 'slate' },
-  { id: 'topic-multimodal', label: 'Multimodal', keywords: ['multimodal'], weight: 1.6, color: 'violet' },
-  { id: 'topic-distillation', label: 'Distillation', keywords: ['distillation'], weight: 1.6, color: 'slate' },
-];
-
-export function createDefaultTopics(now = Date.now()): InterestTopicRecord[] {
-  return DEFAULT_TOPIC_SPECS.map((spec) => ({
-    id: spec.id,
-    label: spec.label,
-    keywords: [...spec.keywords],
-    polarity: 'boost',
-    weight: spec.weight,
-    muteBehavior: 'hide',
-    color: spec.color,
-    pinned: Boolean(spec.pinned),
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null,
-  }));
+/**
+ * Fresh workspaces start with a clean keyword canvas (Stork / 文献鸟 model)
+ * rather than pre-populating hardcoded topic tags.
+ */
+export function createDefaultTopics(_now = Date.now()): InterestTopicRecord[] {
+  return [];
 }

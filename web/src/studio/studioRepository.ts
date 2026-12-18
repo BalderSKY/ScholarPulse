@@ -15,6 +15,7 @@ import type {
   TopicUpsertInput,
 } from './contracts';
 import { createDefaultSources, createDefaultTopics } from './defaults';
+import { extractPositiveTerms } from './keywordQueryEngine';
 import { buildOnboardingBundle } from './disciplinePacks';
 import { DEFAULT_WORKSPACE_ID, getActiveWorkspaceId } from './workspaceRepository';
 
@@ -315,9 +316,25 @@ function upsertTopicIntoList(
   if (!label) {
     return { ok: false, code: 'VALIDATION_ERROR', message: '主题名称不能为空' };
   }
-  const keywords = normalizeKeywords(input.keywords);
+  const rawQuery = input.query?.trim();
+  const derivedKeywords =
+    input.keywords.length > 0
+      ? normalizeKeywords(input.keywords)
+      : rawQuery
+        ? normalizeKeywords(extractPositiveTerms(rawQuery))
+        : [];
+  const normalizedAuthors = (input.authors ?? []).map((a) => a.trim()).filter(Boolean);
+  const normalizedJournals = (input.journals ?? []).map((j) => j.trim()).filter(Boolean);
+  const keywords =
+    derivedKeywords.length > 0
+      ? derivedKeywords
+      : normalizedAuthors.length > 0
+        ? normalizeKeywords(normalizedAuthors)
+        : normalizedJournals.length > 0
+          ? normalizeKeywords(normalizedJournals)
+          : [];
   if (keywords.length === 0) {
-    return { ok: false, code: 'VALIDATION_ERROR', message: '主题至少需要 1 个非空关键词' };
+    return { ok: false, code: 'VALIDATION_ERROR', message: '主题至少需要 1 个非空关键词、作者或期刊' };
   }
 
   const scopedInputId = input.id?.trim()
@@ -351,11 +368,42 @@ function upsertTopicIntoList(
       ? input.color
       : target?.color ?? (input.polarity === 'mute' ? 'rose' : 'cyan');
 
+  const nextQuery = input.query !== undefined ? (input.query.trim() || undefined) : target?.query;
+  const nextAuthors =
+    input.authors !== undefined
+      ? normalizedAuthors.length > 0
+        ? normalizedAuthors
+        : undefined
+      : target?.authors;
+  const nextJournals =
+    input.journals !== undefined
+      ? normalizedJournals.length > 0
+        ? normalizedJournals
+        : undefined
+      : target?.journals;
+  const nextLiveFetch =
+    input.polarity === 'mute'
+      ? false
+      : input.liveFetch !== undefined
+        ? input.liveFetch
+        : (target?.liveFetch ?? true);
+
   const record: InterestTopicRecord = {
     id,
     workspaceId,
     label,
     keywords,
+    ...(nextQuery ? { query: nextQuery } : {}),
+    ...(nextAuthors ? { authors: nextAuthors } : {}),
+    ...(nextJournals ? { journals: nextJournals } : {}),
+    liveFetch: nextLiveFetch,
+    lastFetchedAt: input.lastFetchedAt !== undefined ? input.lastFetchedAt : (target?.lastFetchedAt ?? null),
+    lastSeenAt: input.lastSeenAt !== undefined ? input.lastSeenAt : (target?.lastSeenAt ?? null),
+    ...(input.lastFetchedIds !== undefined
+      ? { lastFetchedIds: input.lastFetchedIds.slice(0, 40) }
+      : target?.lastFetchedIds
+        ? { lastFetchedIds: target.lastFetchedIds }
+        : {}),
     polarity: input.polarity,
     weight,
     muteBehavior: input.polarity === 'mute' ? muteBehavior : 'hide',
@@ -511,8 +559,8 @@ function buildInitialSeedForWorkspace(
   }
   const bundle =
     discipline === 'github-radar'
-      ? buildOnboardingBundle('github-radar', ['trending-global', 'ai-paper-code', 'devtools-agents'], [], 'balanced')
-      : buildOnboardingBundle('medicine', ['clinical-core', 'oncology-io'], [], 'balanced');
+      ? buildOnboardingBundle('github-radar', [], [], 'balanced')
+      : buildOnboardingBundle('medicine', [], [], 'balanced');
   const seededState: RawStudioState = { sources: [], topics: [], revision: 0 };
   const imported = applyStudioCommand(
     seededState,
